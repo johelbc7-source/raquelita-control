@@ -1,0 +1,2339 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAQUELITA - Gestión Patrimonial y Cuidados</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome para iconos claros y accesibles -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Chart.js para gráficos visuales -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        campo: {
+                            50: '#f4f7f2',
+                            100: '#e3ebe0',
+                            200: '#c8d7c2',
+                            300: '#a2bc99',
+                            400: '#789d6d',
+                            500: '#57804c',
+                            600: '#426539',
+                            700: '#35502e',
+                            800: '#2c4127',
+                            900: '#253621',
+                        },
+                        tierra: {
+                            50: '#fbf8f3',
+                            100: '#f5efe2',
+                            500: '#c6934b',
+                            600: '#ab7838',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Estilos personalizados y soporte para impresión limpia */
+        body {
+            background-color: #f6f8f5;
+            color: #1e293b;
+        }
+        .tab-active {
+            background-color: #2c4127;
+            color: #ffffff;
+            box-shadow: 0 4px 10px -1px rgba(44, 65, 39, 0.3);
+        }
+        .tab-inactive {
+            background-color: #ffffff;
+            color: #334155;
+            border: 1px solid #e2e8f0;
+        }
+        .tab-inactive:hover {
+            background-color: #f4f7f2;
+            border-color: #c8d7c2;
+        }
+        .pin-dot {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        /* Estilos de impresión para rendición de cuentas familiar */
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            body {
+                background-color: #ffffff !important;
+                font-size: 11pt;
+            }
+            .print-only {
+                display: block !important;
+            }
+            .shadow-sm, .shadow-md, .shadow-lg, .shadow-2xl {
+                box-shadow: none !important;
+                border: 1px solid #cbd5e1 !important;
+            }
+            .print-break {
+                page-break-inside: avoid;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-campo-200 selection:text-campo-900">
+
+    <!-- Notificación Toast / Mensaje flotante (Sin alert() ni confirm()) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- ===================================================================== -->
+    <!-- PANTALLA DE ACCESO PROFESIONAL CON PIN Y CONFIGURACIÓN DE DUEÑO       -->
+    <!-- ===================================================================== -->
+    <div id="auth-gate" class="fixed inset-0 z-[60] bg-gradient-to-br from-campo-900 via-campo-800 to-slate-900 flex items-center justify-center p-4 overflow-y-auto no-print">
+        <div class="max-w-md w-full bg-white rounded-3xl shadow-2xl overflow-hidden border border-white/10 my-auto">
+            <!-- Cabecera de Seguridad -->
+            <div class="bg-gradient-to-r from-campo-800 to-campo-700 p-6 sm:p-8 text-center text-white relative">
+                <div class="w-16 h-16 mx-auto rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center text-3xl shadow-inner mb-3">
+                    <i class="fa-solid fa-seedling text-amber-300"></i>
+                </div>
+                <span class="inline-block px-3 py-0.5 text-[11px] font-bold uppercase tracking-widest bg-amber-400/20 text-amber-200 border border-amber-300/30 rounded-full mb-2">
+                    Sistema Patrimonial Protegido
+                </span>
+                <h1 class="text-3xl font-extrabold tracking-tight">RAQUELITA</h1>
+                <p class="text-campo-100 text-sm mt-1">Control de Terrenos Agrícolas y Cuidados</p>
+            </div>
+
+            <!-- Estado de Carga Inicial -->
+            <div id="auth-loading" class="p-8 text-center space-y-4">
+                <div class="w-10 h-10 border-4 border-campo-200 border-t-campo-700 rounded-full animate-spin mx-auto"></div>
+                <p class="text-slate-600 font-semibold text-sm">Conectando de forma segura con la nube...</p>
+            </div>
+
+            <!-- MODO 1: CONFIGURACIÓN INICIAL DEL DUEÑO (Primera vez) -->
+            <form id="auth-setup-form" onsubmit="handleInitialSetup(event)" class="hidden p-6 sm:p-8 space-y-5">
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-left">
+                    <h2 class="text-sm font-extrabold text-amber-900 flex items-center gap-2">
+                        <i class="fa-solid fa-crown text-amber-600"></i>
+                        Configuración de Propietario Único
+                    </h2>
+                    <p class="text-xs text-amber-800 mt-1 leading-relaxed">
+                        Como creador del sistema, defina su <strong>PIN Maestro de Dueño</strong> (solo usted lo sabrá) y el <strong>PIN de Colaborador</strong> para su hermano. Podrá bloquear o cambiar el acceso cuando desee.
+                    </p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Su Nombre (Dueño / Administrador)</label>
+                    <input type="text" id="setup-owner-name" required value="Administrador (Dueño)" placeholder="Ej. Juan Pérez" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-campo-600 outline-none text-sm font-semibold">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-campo-800 mb-1.5">
+                            <i class="fa-solid fa-shield-halved mr-1"></i> PIN Maestro Dueño *
+                        </label>
+                        <input type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" id="setup-owner-pin" required placeholder="4 a 6 números" class="w-full px-4 py-3 rounded-xl border-2 border-campo-300 bg-campo-50/50 focus:bg-white focus:ring-2 focus:ring-campo-600 outline-none text-center text-lg font-extrabold tracking-widest">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-blue-800 mb-1.5">
+                            <i class="fa-solid fa-user-pen mr-1"></i> PIN Hermano (Colab.) *
+                        </label>
+                        <input type="text" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" id="setup-collab-pin" required placeholder="4 a 6 números" class="w-full px-4 py-3 rounded-xl border-2 border-blue-200 bg-blue-50/30 focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none text-center text-lg font-extrabold tracking-widest">
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 pt-1">
+                    <input type="checkbox" id="setup-load-demo" checked class="w-4 h-4 accent-campo-700 rounded cursor-pointer">
+                    <label for="setup-load-demo" class="text-xs font-medium text-slate-600 cursor-pointer">
+                        Iniciar con plantilla de ejemplo (2018-2026) para revisar cómo funciona
+                    </label>
+                </div>
+
+                <button type="submit" class="w-full py-3.5 bg-campo-700 hover:bg-campo-800 text-white font-bold rounded-xl shadow-lg transition flex items-center justify-center gap-2 text-base cursor-pointer">
+                    <i class="fa-solid fa-lock"></i>
+                    <span>Activar Sistema y Entrar como Dueño</span>
+                </button>
+            </form>
+
+            <!-- MODO 2: INICIO DE SESIÓN CON PIN -->
+            <div id="auth-login-box" class="hidden p-6 sm:p-8 space-y-5">
+                <div class="text-center">
+                    <h2 class="text-lg font-bold text-slate-800">Ingrese su PIN de Acceso</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">El sistema identificará automáticamente su perfil (Dueño o Colaborador)</p>
+                </div>
+
+                <!-- Alerta si el acceso de colaborador está cortado -->
+                <div id="auth-blocked-banner" class="hidden bg-red-50 border-2 border-red-200 rounded-2xl p-4 text-center space-y-1.5">
+                    <div class="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto text-lg">
+                        <i class="fa-solid fa-ban"></i>
+                    </div>
+                    <h3 class="text-sm font-extrabold text-red-800">Acceso de Colaborador Suspendido</h3>
+                    <p class="text-xs text-red-700 leading-relaxed">
+                        El Administrador (Dueño) ha cerrado temporalmente el registro para colaboradores. Solo el Dueño puede ingresar con su PIN Maestro.
+                    </p>
+                </div>
+
+                <form onsubmit="handlePinLogin(event)" class="space-y-4">
+                    <div>
+                        <input type="password" inputmode="numeric" maxlength="6" id="login-pin-input" required placeholder="• • • •" autocomplete="off"
+                            class="w-full py-4 px-4 text-center text-2xl font-extrabold tracking-[0.5em] rounded-2xl border-2 border-slate-300 focus:border-campo-600 focus:ring-4 focus:ring-campo-500/15 outline-none transition">
+                    </div>
+
+                    <button type="submit" class="w-full py-3.5 bg-campo-700 hover:bg-campo-800 text-white font-bold rounded-xl shadow-md hover:shadow-lg transition flex items-center justify-center gap-2 text-base cursor-pointer">
+                        <i class="fa-solid fa-right-to-bracket"></i>
+                        <span>Ingresar al Sistema</span>
+                    </button>
+                </form>
+
+                <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                    <span class="flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        Sincronización en vivo
+                    </span>
+                    <span>Acceso auditado</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PANTALLA DE BLOQUEO INSTANTÁNEO SI EL DUEÑO CORTA EL ACCESO EN VIVO -->
+    <div id="live-cutoff-overlay" class="fixed inset-0 z-[65] bg-slate-900/95 backdrop-blur-md hidden items-center justify-center p-4 no-print">
+        <div class="max-w-md w-full bg-white rounded-3xl p-8 text-center shadow-2xl space-y-5">
+            <div class="w-20 h-20 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto text-4xl">
+                <i class="fa-solid fa-user-lock"></i>
+            </div>
+            <div>
+                <span class="px-3 py-1 rounded-full bg-red-100 text-red-800 text-xs font-extrabold uppercase tracking-wider">
+                    Sesión Cerrada por el Dueño
+                </span>
+                <h2 class="text-2xl font-extrabold text-slate-900 mt-3">Acceso Suspendido</h2>
+                <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+                    El Administrador propietario de <strong>RAQUELITA</strong> ha cortado el acceso para colaboradores en este momento. Ya no es posible visualizar ni registrar información.
+                </p>
+            </div>
+            <button onclick="logoutUser()" class="w-full py-3.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl transition cursor-pointer">
+                Volver a la pantalla de inicio
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal de Confirmación Personalizado -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 transform transition-all">
+            <div class="flex items-center gap-3 text-amber-600 mb-3">
+                <div class="w-12 h-12 rounded-full bg-amber-100 flex items-center justify-center text-xl shrink-0">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <h3 id="confirm-title" class="text-xl font-bold text-slate-800">Confirmar Acción</h3>
+            </div>
+            <p id="confirm-message" class="text-slate-600 text-base leading-relaxed mb-6">¿Está seguro de realizar esta acción?</p>
+            <div class="flex flex-col sm:flex-row justify-end gap-3">
+                <button id="confirm-cancel-btn" class="px-5 py-3 rounded-xl font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition text-base">
+                    Cancelar
+                </button>
+                <button id="confirm-ok-btn" class="px-5 py-3 rounded-xl font-semibold text-white bg-red-600 hover:bg-red-700 transition text-base shadow-sm">
+                    Sí, continuar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Agregar Nuevo Año -->
+    <div id="year-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100">
+            <h3 class="text-xl font-bold text-slate-800 mb-2">Agregar Año al Registro</h3>
+            <p class="text-sm text-slate-600 mb-4">Ingrese un año (ej. 2017 o 2027) para incluirlo en los filtros y reportes.</p>
+            <input type="number" id="new-year-input" min="2000" max="2050" placeholder="Ej. 2027" class="w-full px-4 py-3 text-lg rounded-xl border border-slate-300 focus:ring-2 focus:ring-campo-500 focus:border-campo-500 outline-none mb-5">
+            <div class="flex justify-end gap-3">
+                <button onclick="closeYearModal()" class="px-4 py-2.5 rounded-xl font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200">Cancelar</button>
+                <button onclick="saveNewYear()" class="px-5 py-2.5 rounded-xl font-semibold text-white bg-campo-600 hover:bg-campo-700">Agregar Año</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ENCABEZADO CÁLIDO, EJECUTIVO Y CLARO -->
+    <header class="bg-gradient-to-r from-campo-900 via-campo-800 to-campo-700 text-white shadow-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <!-- Identidad -->
+                <div class="flex items-center gap-4">
+                    <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/15 backdrop-blur-sm border border-white/25 flex items-center justify-center text-3xl sm:text-4xl shadow-inner shrink-0">
+                        <i class="fa-solid fa-seedling text-amber-300"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2.5 flex-wrap">
+                            <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">RAQUELITA</h1>
+                            <span id="role-badge" class="px-3 py-1 text-xs font-extrabold uppercase tracking-wider bg-amber-400 text-campo-950 rounded-full shadow-xs flex items-center gap-1.5">
+                                <i class="fa-solid fa-crown"></i> Dueño / Administrador
+                            </span>
+                        </div>
+                        <p class="text-campo-100 text-sm sm:text-base font-medium mt-0.5">
+                            Gestión Patrimonial de Terrenos Agrícolas y Cuidados
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Botones de Acción Rápida y Control de Sesión -->
+                <div class="flex flex-wrap items-center gap-2.5 no-print">
+                    <!-- Indicador de estado de acceso del hermano (Solo Dueño) -->
+                    <button id="header-access-pill" onclick="switchTab('seguridad')" class="hidden items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer">
+                        <!-- Llenado dinámico -->
+                    </button>
+
+                    <button id="btn-export-csv" onclick="exportToCSV()" class="flex items-center gap-2 bg-white text-campo-900 hover:bg-campo-50 font-semibold px-3.5 py-2.5 rounded-xl shadow-sm transition text-xs sm:text-sm cursor-pointer">
+                        <i class="fa-solid fa-file-excel text-emerald-600 text-base"></i>
+                        <span>Excel (CSV)</span>
+                    </button>
+                    <button onclick="window.print()" class="flex items-center gap-2 bg-campo-950/60 hover:bg-campo-950 text-white border border-white/20 font-semibold px-3.5 py-2.5 rounded-xl transition text-xs sm:text-sm cursor-pointer">
+                        <i class="fa-solid fa-print text-amber-300"></i>
+                        <span>Imprimir / PDF</span>
+                    </button>
+                    <button onclick="logoutUser()" title="Cerrar Sesión" class="flex items-center gap-2 bg-red-600/90 hover:bg-red-600 text-white font-semibold px-3.5 py-2.5 rounded-xl transition text-xs sm:text-sm cursor-pointer">
+                        <i class="fa-solid fa-right-from-bracket"></i>
+                        <span>Salir</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- BARRA DE FILTRO GLOBAL POR AÑO Y ESTADO DE SINCRONIZACIÓN -->
+    <div class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <!-- Selector de Año Global -->
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <label for="global-year-filter" class="font-bold text-slate-700 text-sm sm:text-base flex items-center gap-2">
+                        <i class="fa-regular fa-calendar-check text-campo-700 text-lg"></i>
+                        <span>Año:</span>
+                    </label>
+                    <select id="global-year-filter" onchange="handleGlobalYearChange()" class="bg-campo-50 border-2 border-campo-300 text-campo-900 font-bold text-sm sm:text-base rounded-xl px-3.5 py-1.5 focus:ring-2 focus:ring-campo-500 outline-none cursor-pointer">
+                        <option value="ALL">Todos los Años (Histórico)</option>
+                    </select>
+                    <button onclick="openYearModal()" title="Agregar otro año" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition cursor-pointer">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>Agregar Año</span>
+                    </button>
+                </div>
+
+                <!-- Estado Nube y Acciones de Dueño -->
+                <div class="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+                    <span class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        Nube Sincronizada
+                    </span>
+
+                    <button id="btn-share-link" onclick="copyShareLink()" class="owner-only hidden text-xs sm:text-sm font-bold text-campo-800 bg-amber-100 hover:bg-amber-200 px-3.5 py-1.5 rounded-xl border border-amber-300 transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-share-nodes"></i>
+                        <span>Copiar Enlace para Hermano</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- TARJETAS DE RESUMEN GENERAL (KPIs AUTOMÁTICOS) -->
+        <section aria-label="Resumen Financiero" class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 print-break">
+            <!-- KPI 1: Ingresos por Alquileres -->
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200/80 border-l-4 border-l-emerald-600 flex flex-col justify-between">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-wider text-slate-500" id="kpi-income-label">Total Alquileres (Histórico)</p>
+                        <h2 class="text-3xl sm:text-4xl font-extrabold text-emerald-700 mt-2" id="kpi-income-value">S/ 0.00</h2>
+                    </div>
+                    <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-2xl shrink-0">
+                        <i class="fa-solid fa-tractor"></i>
+                    </div>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs sm:text-sm">
+                    <span class="text-slate-500 font-medium" id="kpi-income-sub">0 registros de alquiler</span>
+                    <span class="text-amber-600 font-semibold" id="kpi-income-pending">Pendiente: S/ 0.00</span>
+                </div>
+            </div>
+
+            <!-- KPI 2: Gastos de Cuidado de Raquelita -->
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200/80 border-l-4 border-l-blue-600 flex flex-col justify-between">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-wider text-slate-500" id="kpi-expense-label">Total Gastos de Cuidado</p>
+                        <h2 class="text-3xl sm:text-4xl font-extrabold text-blue-700 mt-2" id="kpi-expense-value">S/ 0.00</h2>
+                    </div>
+                    <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-2xl shrink-0">
+                        <i class="fa-solid fa-hand-holding-heart"></i>
+                    </div>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs sm:text-sm">
+                    <span class="text-slate-500 font-medium" id="kpi-expense-sub">0 gastos registrados</span>
+                    <span class="text-slate-600 font-semibold" id="kpi-expense-top">Mayor gasto: -</span>
+                </div>
+            </div>
+
+            <!-- KPI 3: Saldo Disponible / Balance Neto -->
+            <div id="kpi-balance-card" class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200/80 border-l-4 border-l-campo-600 flex flex-col justify-between">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-wider text-slate-500" id="kpi-balance-label">Saldo Disponible (Balance)</p>
+                        <h2 class="text-3xl sm:text-4xl font-extrabold text-campo-700 mt-2" id="kpi-balance-value">S/ 0.00</h2>
+                    </div>
+                    <div id="kpi-balance-icon" class="w-12 h-12 rounded-2xl bg-campo-50 text-campo-600 flex items-center justify-center text-2xl shrink-0">
+                        <i class="fa-solid fa-scale-balanced"></i>
+                    </div>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs sm:text-sm">
+                    <span id="kpi-balance-status" class="font-bold text-campo-700 flex items-center gap-1.5">
+                        <i class="fa-solid fa-circle-check"></i> Saldo a favor disponible
+                    </span>
+                </div>
+            </div>
+        </section>
+
+        <!-- NAVEGACIÓN POR PESTAÑAS GRANDES Y ACCESIBLES -->
+        <nav aria-label="Secciones de contabilidad" id="main-nav-grid" class="grid grid-cols-2 lg:grid-cols-5 gap-3 no-print">
+            <button onclick="switchTab('resumen')" id="tab-btn-resumen" class="tab-active flex items-center justify-center gap-2 py-3.5 px-3 rounded-2xl font-bold text-sm sm:text-base transition cursor-pointer">
+                <i class="fa-solid fa-chart-pie text-lg"></i>
+                <span>Resumen General</span>
+            </button>
+            <button onclick="switchTab('alquileres')" id="tab-btn-alquileres" class="tab-inactive flex items-center justify-center gap-2 py-3.5 px-3 rounded-2xl font-bold text-sm sm:text-base transition cursor-pointer">
+                <i class="fa-solid fa-wheat-awn text-lg text-emerald-600"></i>
+                <span>Alquileres (Ingresos)</span>
+            </button>
+            <button onclick="switchTab('gastos')" id="tab-btn-gastos" class="tab-inactive flex items-center justify-center gap-2 py-3.5 px-3 rounded-2xl font-bold text-sm sm:text-base transition cursor-pointer">
+                <i class="fa-solid fa-pills text-lg text-blue-600"></i>
+                <span>Gastos de Raquelita</span>
+            </button>
+            <button onclick="switchTab('balance')" id="tab-btn-balance" class="tab-inactive flex items-center justify-center gap-2 py-3.5 px-3 rounded-2xl font-bold text-sm sm:text-base transition cursor-pointer">
+                <i class="fa-solid fa-table-list text-lg text-amber-600"></i>
+                <span>Balance por Año</span>
+            </button>
+            <!-- Pestaña Exclusiva del Dueño -->
+            <button onclick="switchTab('seguridad')" id="tab-btn-seguridad" class="owner-only hidden tab-inactive col-span-2 lg:col-span-1 flex items-center justify-center gap-2 py-3.5 px-3 rounded-2xl font-bold text-sm sm:text-base transition cursor-pointer border-amber-300 bg-amber-50/40">
+                <i class="fa-solid fa-shield-halved text-lg text-amber-600"></i>
+                <span>Control de Dueño</span>
+            </button>
+        </nav>
+
+        <!-- ===================================================================== -->
+        <!-- PESTAÑA 1: RESUMEN GENERAL (GRÁFICOS Y ÚLTIMOS MOVIMIENTOS)            -->
+        <!-- ===================================================================== -->
+        <div id="view-resumen" class="space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Gráfico Comparativo Anual (Ingresos vs Gastos) -->
+                <div class="lg:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                        <div>
+                            <h3 class="text-xl font-bold text-slate-800">Ingresos por Alquiler vs. Gastos de Cuidado</h3>
+                            <p class="text-sm text-slate-500">Comparativa histórica año por año (en Soles S/)</p>
+                        </div>
+                    </div>
+                    <div class="relative h-72 sm:h-80 w-full">
+                        <canvas id="annualChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Gráfico Desglose de Gastos por Categoría -->
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col">
+                    <div class="mb-4">
+                        <h3 class="text-xl font-bold text-slate-800">¿En qué se gasta el dinero?</h3>
+                        <p class="text-sm text-slate-500" id="category-chart-subtitle">Distribución según filtro seleccionado</p>
+                    </div>
+                    <div class="relative h-56 w-full flex items-center justify-center">
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+                    <div id="category-legend-list" class="mt-4 space-y-2 text-sm overflow-y-auto max-h-40 pr-1">
+                        <!-- Leyenda detallada generada por JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Accesos Rápidos y Últimos Movimientos -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 no-print">
+                <!-- Últimos Alquileres Registrados -->
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-clock-rotate-left text-emerald-600"></i>
+                            Últimos Alquileres Registrados
+                        </h3>
+                        <button onclick="switchTab('alquileres')" class="text-sm font-bold text-campo-700 hover:underline cursor-pointer">
+                            + Registrar Alquiler
+                        </button>
+                    </div>
+                    <div id="recent-rentals-list" class="divide-y divide-slate-100">
+                        <!-- Generado por JS -->
+                    </div>
+                </div>
+
+                <!-- Últimos Gastos de Raquelita -->
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-receipt text-blue-600"></i>
+                            Últimos Gastos de Cuidado
+                        </h3>
+                        <button onclick="switchTab('gastos')" class="text-sm font-bold text-blue-700 hover:underline cursor-pointer">
+                            + Registrar Gasto
+                        </button>
+                    </div>
+                    <div id="recent-expenses-list" class="divide-y divide-slate-100">
+                        <!-- Generado por JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===================================================================== -->
+        <!-- PESTAÑA 2: REGISTRO DE ALQUILERES DE TERRENOS AGRÍCOLAS (INGRESOS)    -->
+        <!-- ===================================================================== -->
+        <div id="view-alquileres" class="hidden space-y-6">
+            <!-- Formulario de Registro / Edición de Alquiler -->
+            <div class="bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-emerald-200/80 no-print">
+                <div class="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-xl">
+                            <i class="fa-solid fa-wheat-awn"></i>
+                        </div>
+                        <div>
+                            <h2 id="rental-form-title" class="text-xl sm:text-2xl font-bold text-slate-800">Registrar Alquiler de Terreno</h2>
+                            <p class="text-sm text-slate-500">Ingrese los datos del cobro anual de las chacras o parcelas de la Sra. Raquelita</p>
+                        </div>
+                    </div>
+                    <button id="cancel-edit-rental" onclick="resetRentalForm()" class="hidden px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm">
+                        Cancelar Edición
+                    </button>
+                </div>
+
+                <form id="rental-form" onsubmit="handleRentalSubmit(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                    <input type="hidden" id="rental-id">
+
+                    <!-- Año del Alquiler -->
+                    <div>
+                        <label for="rental-year" class="block text-sm font-bold text-slate-700 mb-1.5">Año del Alquiler *</label>
+                        <select id="rental-year" required class="w-full px-4 py-3 text-base rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none font-semibold">
+                        </select>
+                    </div>
+
+                    <!-- Fecha de Cobro -->
+                    <div>
+                        <label for="rental-date" class="block text-sm font-bold text-slate-700 mb-1.5">Fecha de Cobro / Registro *</label>
+                        <input type="date" id="rental-date" required class="w-full px-4 py-3 text-base rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none">
+                    </div>
+
+                    <!-- Nombre / Sector del Terreno -->
+                    <div>
+                        <label for="rental-land" class="block text-sm font-bold text-slate-700 mb-1.5">Terreno / Parcela / Sector *</label>
+                        <input type="text" id="rental-land" required placeholder="Ej. Parcela El Sauce (3 Has)" class="w-full px-4 py-3 text-base rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none">
+                    </div>
+
+                    <!-- Nombre del Inquilino / Arrendatario -->
+                    <div>
+                        <label for="rental-tenant" class="block text-sm font-bold text-slate-700 mb-1.5">Inquilino / Conductor *</label>
+                        <input type="text" id="rental-tenant" required placeholder="Ej. Hermano / Sr. Carlos Mendoza" class="w-full px-4 py-3 text-base rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none">
+                    </div>
+
+                    <!-- Monto del Alquiler (S/) -->
+                    <div>
+                        <label for="rental-amount" class="block text-sm font-bold text-slate-700 mb-1.5">Monto Cobrado (S/) *</label>
+                        <div class="relative">
+                            <span class="absolute left-4 top-1/2 -translate-y-1/2 font-bold text-slate-500">S/</span>
+                            <input type="number" id="rental-amount" step="0.01" min="0" required placeholder="0.00" class="w-full pl-11 pr-4 py-3 text-base font-bold text-emerald-800 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none">
+                        </div>
+                    </div>
+
+                    <!-- Estado del Pago -->
+                    <div>
+                        <label for="rental-status" class="block text-sm font-bold text-slate-700 mb-1.5">Estado del Pago *</label>
+                        <select id="rental-status" required onchange="togglePendingAmountField()" class="w-full px-4 py-3 text-base rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none font-semibold">
+                            <option value="Pagado">✅ Pagado Completo</option>
+                            <option value="Pago Parcial">⚠️ Pago Parcial (A cuenta)</option>
+                            <option value="Pendiente">⏳ Pendiente de Cobro</option>
+                        </select>
+                    </div>
+
+                    <!-- Saldo Pendiente (Visible solo si es Parcial o Pendiente) -->
+                    <div id="rental-pending-container" class="hidden">
+                        <label for="rental-pending" class="block text-sm font-bold text-amber-700 mb-1.5">Monto que falta cobrar (S/)</label>
+                        <div class="relative">
+                            <span class="absolute left-4 top-1/2 -translate-y-1/2 font-bold text-amber-600">S/</span>
+                            <input type="number" id="rental-pending" step="0.01" min="0" value="0" placeholder="0.00" class="w-full pl-11 pr-4 py-3 text-base font-bold text-amber-800 rounded-xl border border-amber-300 bg-amber-50/50 focus:bg-white focus:ring-2 focus:ring-amber-500 outline-none">
+                        </div>
+                    </div>
+
+                    <!-- Observaciones -->
+                    <div class="sm:col-span-2 lg:col-span-2">
+                        <label for="rental-notes" class="block text-sm font-bold text-slate-700 mb-1.5">Observaciones / Campaña Agrícola</label>
+                        <input type="text" id="rental-notes" placeholder="Ej. Campaña de arroz y maíz, entregado en efectivo / transferencia..." class="w-full px-4 py-3 text-base rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none">
+                    </div>
+
+                    <!-- Botón Guardar -->
+                    <div class="sm:col-span-2 lg:col-span-3 flex justify-end pt-2">
+                        <button type="submit" id="rental-submit-btn" class="w-full sm:w-auto px-8 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base rounded-xl shadow-md hover:shadow-lg transition flex items-center justify-center gap-2 cursor-pointer">
+                            <i class="fa-solid fa-circle-check text-lg"></i>
+                            <span>Guardar Registro de Alquiler</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Tabla Detallada de Alquileres -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                <div class="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h3 class="text-xl font-bold text-slate-800">Historial de Alquileres Agrícolas</h3>
+                        <p class="text-sm text-slate-500" id="rentals-table-subtitle">Mostrando todos los registros</p>
+                    </div>
+                    <!-- Buscador -->
+                    <div class="relative w-full sm:w-72 no-print">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                        <input type="text" id="rental-search" oninput="renderRentalsTable()" placeholder="Buscar parcela, inquilino..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-600">
+                                <th class="py-4 px-4">Año</th>
+                                <th class="py-4 px-4">Fecha</th>
+                                <th class="py-4 px-4">Terreno / Parcela</th>
+                                <th class="py-4 px-4">Inquilino</th>
+                                <th class="py-4 px-4">Estado</th>
+                                <th class="py-4 px-4">Registrado por</th>
+                                <th class="py-4 px-4 text-right">Cobrado (S/)</th>
+                                <th class="py-4 px-4 text-center owner-only hidden no-print">Acciones Dueño</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rentals-table-body" class="divide-y divide-slate-100 text-sm sm:text-base">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===================================================================== -->
+        <!-- PESTAÑA 3: REGISTRO DETALLADO DE GASTOS DE RAQUELITA (EGRESOS)        -->
+        <!-- ===================================================================== -->
+        <div id="view-gastos" class="hidden space-y-6">
+            <!-- Formulario Rápido y Categorizado de Gastos -->
+            <div class="bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-blue-200/80 no-print">
+                <div class="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center text-xl">
+                            <i class="fa-solid fa-hand-holding-medical"></i>
+                        </div>
+                        <div>
+                            <h2 id="expense-form-title" class="text-xl sm:text-2xl font-bold text-slate-800">Registrar Gasto de Cuidado</h2>
+                            <p class="text-sm text-slate-500">Medicinas, víveres, silla de ruedas, cama clínica, enfermería y más</p>
+                        </div>
+                    </div>
+                    <button id="cancel-edit-expense" onclick="resetExpenseForm()" class="hidden px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm">
+                        Cancelar Edición
+                    </button>
+                </div>
+
+                <!-- Selector Visual de Categorías con Iconos Grandes -->
+                <div class="mb-6">
+                    <label class="block text-sm font-bold text-slate-700 mb-2.5">1. Seleccione el Tipo de Gasto *</label>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5" id="category-selector-grid">
+                    </div>
+                </div>
+
+                <form id="expense-form" onsubmit="handleExpenseSubmit(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                    <input type="hidden" id="expense-id">
+                    <input type="hidden" id="expense-category" value="Medicinas y Farmacia" required>
+
+                    <!-- Fecha del Gasto -->
+                    <div>
+                        <label for="expense-date" class="block text-sm font-bold text-slate-700 mb-1.5">2. Fecha del Gasto *</label>
+                        <input type="date" id="expense-date" required class="w-full px-4 py-3 text-base rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    </div>
+
+                    <!-- Descripción Detallada -->
+                    <div class="sm:col-span-2">
+                        <label for="expense-desc" class="block text-sm font-bold text-slate-700 mb-1.5">3. Descripción Detallada *</label>
+                        <input type="text" id="expense-desc" required placeholder="Ej. Compra de silla de ruedas neurológica / Medicinas presión..." class="w-full px-4 py-3 text-base rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    </div>
+
+                    <!-- Monto del Gasto (S/) -->
+                    <div>
+                        <label for="expense-amount" class="block text-sm font-bold text-slate-700 mb-1.5">4. Monto Gastado (S/) *</label>
+                        <div class="relative">
+                            <span class="absolute left-4 top-1/2 -translate-y-1/2 font-bold text-slate-500">S/</span>
+                            <input type="number" id="expense-amount" step="0.01" min="0.1" required placeholder="0.00" class="w-full pl-11 pr-4 py-3 text-base font-bold text-blue-800 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                        </div>
+                    </div>
+
+                    <!-- Comprobante / Nota Opcional -->
+                    <div class="sm:col-span-2 lg:col-span-3">
+                        <label for="expense-receipt" class="block text-sm font-bold text-slate-700 mb-1.5">5. Comprobante, Farmacia o Nota (Opcional)</label>
+                        <input type="text" id="expense-receipt" placeholder="Ej. Boleta Inkafarma #00452, receta Dr. Pérez..." class="w-full px-4 py-3 text-base rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    </div>
+
+                    <!-- Botón Guardar -->
+                    <div class="flex items-end">
+                        <button type="submit" id="expense-submit-btn" class="w-full px-6 py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-base rounded-xl shadow-md hover:shadow-lg transition flex items-center justify-center gap-2 cursor-pointer">
+                            <i class="fa-solid fa-plus-circle text-lg"></i>
+                            <span>Guardar Gasto</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Tabla Detallada de Gastos con Filtros -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                <div class="p-6 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div>
+                        <h3 class="text-xl font-bold text-slate-800">Detalle de Gastos de la Sra. Raquelita</h3>
+                        <p class="text-sm text-slate-500" id="expenses-table-subtitle">Mostrando todos los gastos registrados</p>
+                    </div>
+                    <!-- Filtros de Categoría y Búsqueda -->
+                    <div class="flex flex-col sm:flex-row gap-3 no-print">
+                        <select id="expense-category-filter" onchange="renderExpensesTable()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 bg-slate-50 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="ALL">Todas las Categorías</option>
+                            <option value="Medicinas y Farmacia">💊 Medicinas y Farmacia</option>
+                            <option value="Víveres y Alimentación">🍎 Víveres y Alimentación</option>
+                            <option value="Equipo Médico">🦽 Equipo Médico (Silla, Cama...)</option>
+                            <option value="Atención Médica y Enfermería">🩺 Atención Médica / Enfermería</option>
+                            <option value="Pañales y Aseo Personal">🧴 Pañales y Aseo Personal</option>
+                            <option value="Otros Gastos">📦 Otros Gastos</option>
+                        </select>
+                        <div class="relative w-full sm:w-64">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                            <input type="text" id="expense-search" oninput="renderExpensesTable()" placeholder="Buscar medicina, cama..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-600">
+                                <th class="py-4 px-4">Fecha</th>
+                                <th class="py-4 px-4">Categoría</th>
+                                <th class="py-4 px-4">Descripción Detallada</th>
+                                <th class="py-4 px-4">Comprobante / Nota</th>
+                                <th class="py-4 px-4">Registrado por</th>
+                                <th class="py-4 px-4 text-right">Monto (S/)</th>
+                                <th class="py-4 px-4 text-center owner-only hidden no-print">Acciones Dueño</th>
+                            </tr>
+                        </thead>
+                        <tbody id="expenses-table-body" class="divide-y divide-slate-100 text-sm sm:text-base">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===================================================================== -->
+        <!-- PESTAÑA 4: BALANCE COMPARATIVO POR AÑO (LOS 8+ AÑOS)                  -->
+        <!-- ===================================================================== -->
+        <div id="view-balance" class="hidden space-y-6">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                <div class="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-xl sm:text-2xl font-bold text-slate-800">Rendición de Cuentas Anual (Año por Año)</h2>
+                        <p class="text-sm text-slate-600 mt-1">
+                            Resumen automático desde el inicio de la administración hasta la actualidad. Muestra el saldo de cada año y el acumulado total.
+                        </p>
+                    </div>
+                    <div class="bg-campo-50 border border-campo-200 px-4 py-2.5 rounded-xl text-sm text-campo-800 font-semibold">
+                        <i class="fa-solid fa-calculator mr-1.5"></i> Cálculo 100% Automático
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-campo-800 text-white text-xs sm:text-sm font-bold uppercase tracking-wider">
+                                <th class="py-4 px-5">Año</th>
+                                <th class="py-4 px-5 text-right">Total Alquileres (Ingresos)</th>
+                                <th class="py-4 px-5 text-right">Total Gastos de Cuidado</th>
+                                <th class="py-4 px-5 text-right">Balance del Año</th>
+                                <th class="py-4 px-5 text-right">Saldo Acumulado</th>
+                                <th class="py-4 px-5 text-center no-print">Detalle</th>
+                            </tr>
+                        </thead>
+                        <tbody id="annual-balance-body" class="divide-y divide-slate-200 text-sm sm:text-base">
+                        </tbody>
+                        <tfoot id="annual-balance-foot" class="bg-slate-100 font-extrabold text-slate-900 border-t-2 border-slate-300 text-base">
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Resumen por Categoría Histórico -->
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80">
+                <h3 class="text-lg font-bold text-slate-800 mb-4">Resumen Histórico de Gastos por Rubro</h3>
+                <div id="historical-categories-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                </div>
+            </div>
+        </div>
+
+        <!-- ===================================================================== -->
+        <!-- PESTAÑA 5: PANEL EXCLUSIVO DEL DUEÑO (SEGURIDAD, CORTE Y AUDITORÍA)   -->
+        <!-- ===================================================================== -->
+        <div id="view-seguridad" class="hidden space-y-6 no-print">
+            <!-- Tarjeta Principal: Interruptor Maestro de Corte de Acceso -->
+            <div class="bg-white rounded-2xl p-6 sm:p-8 shadow-sm border-2 border-amber-300/80">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                    <div class="space-y-2 max-w-2xl">
+                        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-extrabold uppercase tracking-wider">
+                            <i class="fa-solid fa-crown"></i> Control Exclusivo del Propietario
+                        </div>
+                        <h2 class="text-2xl font-extrabold text-slate-900">Interruptor de Acceso del Colaborador (Hermano)</h2>
+                        <p class="text-sm sm:text-base text-slate-600 leading-relaxed">
+                            Usted tiene el control total del sistema. Cuando esté <strong>ACTIVO</strong>, su hermano podrá ingresar con su PIN y registrar alquileres o gastos. Si usted presiona <strong>CORTAR ACCESO</strong>, su sesión se cerrará al instante y no podrá volver a entrar hasta que usted lo reactive.
+                        </p>
+                    </div>
+
+                    <!-- Botón / Switch Maestro -->
+                    <div id="master-cutoff-box" class="p-5 rounded-2xl border-2 flex flex-col items-center text-center min-w-[260px] transition">
+                        <span id="master-status-badge" class="text-xs font-extrabold uppercase tracking-widest px-3 py-1 rounded-full mb-2">
+                            ESTADO ACTUAL
+                        </span>
+                        <h3 id="master-status-text" class="text-xl font-extrabold mb-4">ACCESO ACTIVO</h3>
+                        <button id="master-toggle-btn" onclick="toggleCollaboratorAccess()" class="w-full py-3.5 px-6 rounded-xl font-extrabold text-white shadow-md transition flex items-center justify-center gap-2 text-base cursor-pointer">
+                            <i class="fa-solid fa-power-off"></i>
+                            <span>Cortar Acceso Ahora</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Enlace para compartir -->
+                <div class="mt-6 pt-6 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50 p-4 rounded-2xl">
+                    <div class="text-sm">
+                        <p class="font-bold text-slate-800">Enlace directo para enviar por WhatsApp a su hermano:</p>
+                        <p class="text-xs text-slate-500 mt-0.5">Entréguele este enlace junto con el PIN de Colaborador configurado abajo.</p>
+                    </div>
+                    <button onclick="copyShareLink()" class="px-5 py-3 bg-campo-700 hover:bg-campo-800 text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 shrink-0 cursor-pointer shadow-xs">
+                        <i class="fa-solid fa-copy"></i>
+                        <span>Copiar Enlace del Software</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Gestión de PINs y Mantenimiento de Datos -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Cambiar PINs -->
+                <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200/80">
+                    <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-1">
+                        <i class="fa-solid fa-key text-campo-700"></i>
+                        Claves de Seguridad (PIN)
+                    </h3>
+                    <p class="text-xs text-slate-500 mb-5">Modifique su PIN Maestro o cambie el PIN de su hermano en cualquier momento.</p>
+
+                    <form onsubmit="handleUpdateSecurity(event)" class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Nombre del Propietario (Dueño)</label>
+                            <input type="text" id="sec-owner-name" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold">
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-campo-800 mb-1">PIN Maestro Dueño (4-6 díg.)</label>
+                                <input type="text" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" id="sec-owner-pin" required class="w-full px-4 py-2.5 rounded-xl border-2 border-campo-300 bg-campo-50/40 text-center font-extrabold tracking-widest text-base">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-blue-800 mb-1">PIN Colaborador (4-6 díg.)</label>
+                                <input type="text" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" id="sec-collab-pin" required class="w-full px-4 py-2.5 rounded-xl border-2 border-blue-200 bg-blue-50/40 text-center font-extrabold tracking-widest text-base">
+                            </div>
+                        </div>
+                        <button type="submit" class="w-full py-3 bg-campo-700 hover:bg-campo-800 text-white font-bold rounded-xl text-sm transition cursor-pointer">
+                            Guardar Nuevas Claves
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Administración de Base de Datos (Solo Dueño) -->
+                <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-1">
+                            <i class="fa-solid fa-database text-amber-600"></i>
+                            Administración de Registros
+                        </h3>
+                        <p class="text-xs text-slate-500 mb-5">Herramientas exclusivas para inicializar o respaldar toda la contabilidad de la Sra. Raquelita.</p>
+
+                        <div class="space-y-3">
+                            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+                                <div>
+                                    <p class="text-sm font-bold text-slate-800">Cargar Plantilla de Ejemplo (8 años)</p>
+                                    <p class="text-xs text-slate-500">Agrega movimientos de muestra (2018-2026) si la tabla está vacía.</p>
+                                </div>
+                                <button onclick="confirmRestoreDemo()" class="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-bold text-xs shrink-0 cursor-pointer">
+                                    Cargar Ejemplos
+                                </button>
+                            </div>
+
+                            <div class="p-4 rounded-xl bg-red-50/60 border border-red-200 flex items-center justify-between gap-3">
+                                <div>
+                                    <p class="text-sm font-bold text-red-900">Limpiar Todos los Datos / Empezar de Cero</p>
+                                    <p class="text-xs text-red-700">Elimina todos los alquileres y gastos de la nube permanentemente.</p>
+                                </div>
+                                <button onclick="confirmClearData()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shrink-0 cursor-pointer">
+                                    Borrar Todo
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Registro de Auditoría (Bitácora de Actividad) -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                <div class="p-6 border-b border-slate-100">
+                    <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-clipboard-check text-campo-700"></i>
+                        Bitácora de Auditoría (Historial de Quién Hizo Cada Movimiento)
+                    </h3>
+                    <p class="text-xs text-slate-500 mt-0.5">Registro automático de ingresos, ediciones, eliminaciones y cortes de acceso.</p>
+                </div>
+                <div class="overflow-x-auto max-h-80 overflow-y-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase text-slate-600 sticky top-0">
+                            <tr>
+                                <th class="py-3 px-4">Fecha y Hora</th>
+                                <th class="py-3 px-4">Usuario / Rol</th>
+                                <th class="py-3 px-4">Acción Realizada</th>
+                                <th class="py-3 px-4">Detalle</th>
+                            </tr>
+                        </thead>
+                        <tbody id="audit-log-body" class="divide-y divide-slate-100 text-xs sm:text-sm">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- PIE DE PÁGINA -->
+    <footer class="bg-white border-t border-slate-200 mt-12 py-6 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-slate-500">
+            <div class="flex items-center gap-2 font-semibold text-slate-700">
+                <i class="fa-solid fa-heart text-rose-500"></i>
+                <span>RAQUELITA — Sistema Patrimonial y de Cuidado Familiar</span>
+            </div>
+            <p id="footer-owner-info">Propiedad privada • Sincronizado en tiempo real</p>
+        </div>
+    </footer>
+
+    <!-- ===================================================================== -->
+    <!-- MÓDULO DE FIREBASE + LÓGICA COMPLETA DE LA APLICACIÓN                 -->
+    <!-- ===================================================================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Configuración e Inicialización de Firebase siguiendo reglas estrictas
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'raquelita-patrimonio-app';
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+
+        // Estado de Seguridad y Roles
+        let securityConfig = null; // { ownerName, ownerPin, collabPin, collabActive, years }
+        let currentRole = null;    // 'OWNER' | 'COLLABORATOR' | null
+
+        // Estado Contable en Tiempo Real
+        let rentals = [];
+        let expenses = [];
+        let auditLogs = [];
+        let availableYears = [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];
+        let selectedGlobalYear = 'ALL';
+
+        // Instancias de Gráficos
+        let annualChartInstance = null;
+        let categoryChartInstance = null;
+
+        const EXPENSE_CATEGORIES = [
+            { id: 'Medicinas y Farmacia', label: 'Medicinas y Farmacia', icon: 'fa-pills', color: '#2563eb', bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-300' },
+            { id: 'Víveres y Alimentación', label: 'Víveres y Alimentación', icon: 'fa-basket-shopping', color: '#16a34a', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-300' },
+            { id: 'Equipo Médico', label: 'Equipo Médico (Silla/Cama)', icon: 'fa-wheelchair', color: '#9333ea', bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-300' },
+            { id: 'Atención Médica y Enfermería', label: 'Médico / Enfermería', icon: 'fa-user-nurse', color: '#0891b2', bg: 'bg-cyan-50', text: 'text-cyan-700', border: 'border-cyan-300' },
+            { id: 'Pañales y Aseo Personal', label: 'Pañales y Aseo', icon: 'fa-pump-soap', color: '#d97706', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-300' },
+            { id: 'Otros Gastos', label: 'Otros Gastos', icon: 'fa-box-open', color: '#64748b', bg: 'bg-slate-100', text: 'text-slate-700', border: 'border-slate-300' }
+        ];
+
+        // Rutas estrictas en Firestore (/artifacts/{appId}/public/data/{collectionName})
+        const getConfigDocRef = () => doc(db, 'artifacts', appId, 'public', 'data', 'raquelita_config', 'master');
+        const getRentalsColRef = () => collection(db, 'artifacts', appId, 'public', 'data', 'raquelita_rentals');
+        const getExpensesColRef = () => collection(db, 'artifacts', appId, 'public', 'data', 'raquelita_expenses');
+        const getAuditColRef = () => collection(db, 'artifacts', appId, 'public', 'data', 'raquelita_audit');
+
+        // =====================================================================
+        // 1. ARRANQUE DE FIREBASE Y AUTENTICACIÓN ANÓNIMA / TOKEN PREVIA
+        // =====================================================================
+        async function bootstrapCloud() {
+            try {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                // Regla 3: Autenticar ANTES de cualquier consulta a Firestore
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+
+                // Establecer fechas de hoy en los formularios
+                const today = new Date().toISOString().split('T')[0];
+                document.getElementById('rental-date').value = today;
+                document.getElementById('expense-date').value = today;
+                renderCategoryButtons();
+
+                // Escuchar configuración maestra en tiempo real
+                onSnapshot(getConfigDocRef(), (snap) => {
+                    document.getElementById('auth-loading').classList.add('hidden');
+
+                    if (!snap.exists()) {
+                        // Aún no hay dueño configurado -> mostrar pantalla de creación de Dueño
+                        securityConfig = null;
+                        document.getElementById('auth-setup-form').classList.remove('hidden');
+                        document.getElementById('auth-login-box').classList.add('hidden');
+                    } else {
+                        securityConfig = snap.data();
+                        if (Array.isArray(securityConfig.years) && securityConfig.years.length > 0) {
+                            availableYears = securityConfig.years;
+                        }
+
+                        document.getElementById('auth-setup-form').classList.add('hidden');
+                        document.getElementById('auth-login-box').classList.remove('hidden');
+
+                        // Actualizar estado de bloqueo en pantalla de login
+                        const blockedBanner = document.getElementById('auth-blocked-banner');
+                        if (securityConfig.collabActive === false) {
+                            blockedBanner.classList.remove('hidden');
+                        } else {
+                            blockedBanner.classList.add('hidden');
+                        }
+
+                        // VERIFICACIÓN DE CORTE EN TIEMPO REAL: Si el usuario conectado es Colaborador y el Dueño cortó el acceso
+                        if (currentRole === 'COLLABORATOR' && securityConfig.collabActive === false) {
+                            document.getElementById('live-cutoff-overlay').classList.remove('hidden');
+                            document.getElementById('live-cutoff-overlay').classList.add('flex');
+                        } else {
+                            document.getElementById('live-cutoff-overlay').classList.add('hidden');
+                            document.getElementById('live-cutoff-overlay').classList.remove('flex');
+                        }
+
+                        if (currentRole) {
+                            populateYearDropdowns();
+                            updateOwnerSecurityUI();
+                            refreshAllViews();
+                        }
+                    }
+                }, (err) => {
+                    console.error("Error leyendo configuración:", err);
+                    showToast("Error de conexión con la nube. Verifique su internet.", "error");
+                });
+
+                // Escuchar Alquileres en tiempo real
+                onSnapshot(getRentalsColRef(), (snapshot) => {
+                    rentals = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                    if (currentRole) {
+                        populateYearDropdowns();
+                        refreshAllViews();
+                    }
+                }, (err) => console.error("Error leyendo alquileres:", err));
+
+                // Escuchar Gastos en tiempo real
+                onSnapshot(getExpensesColRef(), (snapshot) => {
+                    expenses = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                    if (currentRole) {
+                        populateYearDropdowns();
+                        refreshAllViews();
+                    }
+                }, (err) => console.error("Error leyendo gastos:", err));
+
+                // Escuchar Bitácora de Auditoría en tiempo real
+                onSnapshot(getAuditColRef(), (snapshot) => {
+                    auditLogs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                    if (currentRole === 'OWNER') {
+                        renderAuditLogs();
+                    }
+                }, (err) => console.error("Error leyendo auditoría:", err));
+
+            } catch (error) {
+                console.error("Fallo crítico de inicialización:", error);
+                showToast("No se pudo iniciar el servicio en la nube.", "error");
+            }
+        }
+
+        // =====================================================================
+        // 2. SISTEMA DE ACCESO POR PIN (DUEÑO VS COLABORADOR) Y CORTE EN VIVO
+        // =====================================================================
+        window.handleInitialSetup = async function(e) {
+            e.preventDefault();
+            if (!currentUser) return;
+
+            const ownerName = document.getElementById('setup-owner-name').value.trim() || 'Administrador (Dueño)';
+            const ownerPin = document.getElementById('setup-owner-pin').value.trim();
+            const collabPin = document.getElementById('setup-collab-pin').value.trim();
+            const loadDemo = document.getElementById('setup-load-demo').checked;
+
+            if (ownerPin.length < 4 || collabPin.length < 4) {
+                showToast("Ambos PIN deben tener entre 4 y 6 números.", "error");
+                return;
+            }
+            if (ownerPin === collabPin) {
+                showToast("El PIN del Dueño y el PIN del Colaborador deben ser diferentes.", "error");
+                return;
+            }
+
+            try {
+                const newConfig = {
+                    ownerName,
+                    ownerPin,
+                    collabPin,
+                    collabActive: true,
+                    years: [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026],
+                    createdAt: new Date().toISOString()
+                };
+
+                await setDoc(getConfigDocRef(), newConfig);
+                await logAuditAction('DUEÑO', 'Configuración Inicial', `Propietario "${ownerName}" activó el sistema RAQUELITA.`);
+
+                if (loadDemo) {
+                    await seedDemoDataToCloud();
+                }
+
+                enterSession('OWNER');
+                showToast(`¡Bienvenido ${ownerName}! Usted es el propietario único del sistema.`);
+            } catch (err) {
+                console.error(err);
+                showToast("Error al guardar la configuración inicial.", "error");
+            }
+        };
+
+        window.handlePinLogin = async function(e) {
+            e.preventDefault();
+            if (!securityConfig) return;
+
+            const enteredPin = document.getElementById('login-pin-input').value.trim();
+            document.getElementById('login-pin-input').value = '';
+
+            if (enteredPin === securityConfig.ownerPin) {
+                enterSession('OWNER');
+                await logAuditAction('DUEÑO', 'Inicio de Sesión', `Ingresó el Dueño (${securityConfig.ownerName}).`);
+                showToast(`Bienvenido, ${securityConfig.ownerName} (Modo Dueño).`);
+            } else if (enteredPin === securityConfig.collabPin) {
+                if (securityConfig.collabActive === false) {
+                    showToast("Acceso denegado: El Dueño ha cortado el acceso de colaboradores.", "error");
+                    return;
+                }
+                enterSession('COLLABORATOR');
+                await logAuditAction('COLABORADOR', 'Inicio de Sesión', 'Ingresó el Colaborador (Hermano) mediante PIN.');
+                showToast("Bienvenido (Modo Colaborador). Puede registrar alquileres y gastos.");
+            } else {
+                showToast("PIN incorrecto. Verifique su clave de acceso.", "error");
+            }
+        };
+
+        function enterSession(role) {
+            currentRole = role;
+            document.getElementById('auth-gate').classList.add('hidden');
+
+            const roleBadge = document.getElementById('role-badge');
+            const ownerElements = document.querySelectorAll('.owner-only');
+            const navGrid = document.getElementById('main-nav-grid');
+
+            if (role === 'OWNER') {
+                roleBadge.className = 'px-3 py-1 text-xs font-extrabold uppercase tracking-wider bg-amber-400 text-campo-950 rounded-full shadow-xs flex items-center gap-1.5';
+                roleBadge.innerHTML = `<i class="fa-solid fa-crown"></i> Dueño: ${securityConfig?.ownerName || 'Administrador'}`;
+                ownerElements.forEach(el => el.classList.remove('hidden'));
+                document.getElementById('header-access-pill').classList.remove('hidden');
+                document.getElementById('header-access-pill').classList.add('flex');
+                navGrid.classList.remove('lg:grid-cols-4');
+                navGrid.classList.add('lg:grid-cols-5');
+                document.getElementById('footer-owner-info').textContent = `Propietario: ${securityConfig?.ownerName || 'Dueño'} • Control total activo`;
+            } else {
+                roleBadge.className = 'px-3 py-1 text-xs font-extrabold uppercase tracking-wider bg-blue-100 text-blue-900 rounded-full shadow-xs flex items-center gap-1.5';
+                roleBadge.innerHTML = `<i class="fa-solid fa-user-pen"></i> Colaborador (Solo Registro)`;
+                ownerElements.forEach(el => el.classList.add('hidden'));
+                document.getElementById('header-access-pill').classList.add('hidden');
+                document.getElementById('header-access-pill').classList.remove('flex');
+                navGrid.classList.remove('lg:grid-cols-5');
+                navGrid.classList.add('lg:grid-cols-4');
+                document.getElementById('footer-owner-info').textContent = `Administrado por ${securityConfig?.ownerName || 'el Dueño'} • Modo Colaborador`;
+            }
+
+            populateYearDropdowns();
+            updateOwnerSecurityUI();
+            refreshAllViews();
+        }
+
+        window.logoutUser = function() {
+            currentRole = null;
+            document.getElementById('live-cutoff-overlay').classList.add('hidden');
+            document.getElementById('live-cutoff-overlay').classList.remove('flex');
+            document.getElementById('auth-gate').classList.remove('hidden');
+            switchTab('resumen');
+        };
+
+        window.toggleCollaboratorAccess = async function() {
+            if (currentRole !== 'OWNER' || !securityConfig) return;
+            const nextState = !securityConfig.collabActive;
+
+            try {
+                await updateDoc(getConfigDocRef(), { collabActive: nextState });
+                await logAuditAction(
+                    'DUEÑO',
+                    nextState ? 'Reactivó Acceso Colaborador' : 'CORTÓ Acceso Colaborador',
+                    nextState ? 'Se habilitó nuevamente el ingreso al hermano.' : 'Se bloqueó inmediatamente el acceso del hermano.'
+                );
+                showToast(
+                    nextState ? 'Acceso del colaborador REACTIVADO.' : 'Acceso del colaborador CORTADO inmediatamente.',
+                    nextState ? 'success' : 'info'
+                );
+            } catch (err) {
+                console.error(err);
+                showToast("Error al cambiar el estado de acceso.", "error");
+            }
+        };
+
+        window.handleUpdateSecurity = async function(e) {
+            e.preventDefault();
+            if (currentRole !== 'OWNER' || !securityConfig) return;
+
+            const ownerName = document.getElementById('sec-owner-name').value.trim();
+            const ownerPin = document.getElementById('sec-owner-pin').value.trim();
+            const collabPin = document.getElementById('sec-collab-pin').value.trim();
+
+            if (ownerPin.length < 4 || collabPin.length < 4) {
+                showToast("Los PIN deben tener entre 4 y 6 números.", "error");
+                return;
+            }
+            if (ownerPin === collabPin) {
+                showToast("El PIN del Dueño y el del Colaborador no pueden ser iguales.", "error");
+                return;
+            }
+
+            try {
+                await updateDoc(getConfigDocRef(), { ownerName, ownerPin, collabPin });
+                await logAuditAction('DUEÑO', 'Actualizó Claves PIN', 'Se actualizaron credenciales de seguridad.');
+                showToast("Claves de seguridad actualizadas correctamente.");
+            } catch (err) {
+                console.error(err);
+                showToast("No se pudieron actualizar las claves.", "error");
+            }
+        };
+
+        function updateOwnerSecurityUI() {
+            if (!securityConfig) return;
+            const isActive = securityConfig.collabActive !== false;
+
+            // Píldora en el encabezado
+            const headerPill = document.getElementById('header-access-pill');
+            if (isActive) {
+                headerPill.className = 'flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-500/20 text-emerald-100 border border-emerald-400/40 hover:bg-emerald-500/30 transition cursor-pointer';
+                headerPill.innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span><span>Hermano: ACTIVO</span>`;
+            } else {
+                headerPill.className = 'flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-red-500/30 text-red-100 border border-red-400/50 hover:bg-red-500/40 transition cursor-pointer';
+                headerPill.innerHTML = `<i class="fa-solid fa-ban text-red-300"></i><span>Hermano: CORTADO</span>`;
+            }
+
+            // Panel de Seguridad
+            const box = document.getElementById('master-cutoff-box');
+            const badge = document.getElementById('master-status-badge');
+            const text = document.getElementById('master-status-text');
+            const btn = document.getElementById('master-toggle-btn');
+
+            if (isActive) {
+                box.className = 'p-5 rounded-2xl border-2 border-emerald-200 bg-emerald-50/50 flex flex-col items-center text-center min-w-[260px] transition';
+                badge.className = 'text-xs font-extrabold uppercase tracking-widest px-3 py-1 rounded-full mb-2 bg-emerald-200 text-emerald-900';
+                badge.textContent = 'ESTADO ACTUAL';
+                text.className = 'text-xl font-extrabold mb-4 text-emerald-800';
+                text.textContent = 'ACCESO ACTIVO';
+                btn.className = 'w-full py-3.5 px-6 rounded-xl font-extrabold text-white bg-red-600 hover:bg-red-700 shadow-md transition flex items-center justify-center gap-2 text-base cursor-pointer';
+                btn.innerHTML = '<i class="fa-solid fa-ban"></i><span>Cortar Acceso Ahora</span>';
+            } else {
+                box.className = 'p-5 rounded-2xl border-2 border-red-300 bg-red-50 flex flex-col items-center text-center min-w-[260px] transition';
+                badge.className = 'text-xs font-extrabold uppercase tracking-widest px-3 py-1 rounded-full mb-2 bg-red-200 text-red-900';
+                badge.textContent = 'ACCESO BLOQUEADO';
+                text.className = 'text-xl font-extrabold mb-4 text-red-700';
+                text.textContent = 'ACCESO CORTADO';
+                btn.className = 'w-full py-3.5 px-6 rounded-xl font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md transition flex items-center justify-center gap-2 text-base cursor-pointer';
+                btn.innerHTML = '<i class="fa-solid fa-check-circle"></i><span>Reactivar Acceso</span>';
+            }
+
+            document.getElementById('sec-owner-name').value = securityConfig.ownerName || '';
+            document.getElementById('sec-owner-pin').value = securityConfig.ownerPin || '';
+            document.getElementById('sec-collab-pin').value = securityConfig.collabPin || '';
+        }
+
+        async function logAuditAction(actorRole, action, detail) {
+            if (!currentUser || !db) return;
+            try {
+                const id = 'log-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6);
+                await setDoc(doc(getAuditColRef(), id), {
+                    timestamp: new Date().toISOString(),
+                    actorRole,
+                    action,
+                    detail
+                });
+            } catch (e) {
+                console.error("Error auditando:", e);
+            }
+        }
+
+        function renderAuditLogs() {
+            const tbody = document.getElementById('audit-log-body');
+            if (!tbody) return;
+            const sorted = [...auditLogs].sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || '')).slice(0, 50);
+
+            if (sorted.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-slate-400">Aún no hay eventos registrados.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = sorted.map(log => {
+                const dt = new Date(log.timestamp);
+                const formattedDt = isNaN(dt) ? log.timestamp : dt.toLocaleString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+                const isOwner = log.actorRole === 'DUEÑO';
+                const badge = isOwner
+                    ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900">DUEÑO</span>`
+                    : `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-blue-100 text-blue-900">COLABORADOR</span>`;
+
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-3 px-4 text-slate-500 whitespace-nowrap">${formattedDt}</td>
+                        <td class="py-3 px-4 whitespace-nowrap">${badge}</td>
+                        <td class="py-3 px-4 font-bold text-slate-800">${log.action}</td>
+                        <td class="py-3 px-4 text-slate-600">${log.detail}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        window.copyShareLink = function() {
+            const url = window.location.href;
+            const tempInput = document.createElement('input');
+            tempInput.value = url;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            try {
+                document.execCommand('copy');
+                showToast(`Enlace copiado. Compártalo con su hermano junto al PIN: ${securityConfig?.collabPin || ''}`);
+            } catch (err) {
+                showToast("Copie la dirección web de la barra superior del navegador.", "info");
+            }
+            document.body.removeChild(tempInput);
+        };
+
+        // =====================================================================
+        // 3. UTILIDADES DE FORMATO Y MODALES
+        // =====================================================================
+        function formatCurrency(amount) {
+            const num = Number(amount) || 0;
+            return 'S/ ' + num.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function formatDate(dateStr) {
+            if (!dateStr) return '-';
+            const [y, m, d] = dateStr.split('-');
+            if (!y || !m || !d) return dateStr;
+            return `${d}/${m}/${y}`;
+        }
+
+        function getCategoryMeta(catId) {
+            return EXPENSE_CATEGORIES.find(c => c.id === catId) || EXPENSE_CATEGORIES[5];
+        }
+
+        window.showToast = function(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgClass = type === 'success' ? 'bg-emerald-800 text-white' : (type === 'error' ? 'bg-red-700 text-white' : 'bg-slate-800 text-white');
+            const iconClass = type === 'success' ? 'fa-circle-check text-emerald-300' : (type === 'error' ? 'fa-circle-exclamation text-red-200' : 'fa-circle-info text-blue-300');
+
+            toast.className = `${bgClass} px-4 py-3.5 rounded-xl shadow-lg flex items-center gap-3 text-sm font-semibold pointer-events-auto transform transition-all duration-300 translate-y-2 opacity-0`;
+            toast.innerHTML = `<i class="fa-solid ${iconClass} text-lg shrink-0"></i><span>${message}</span>`;
+
+            container.appendChild(toast);
+            requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3800);
+        };
+
+        function openConfirmModal(title, message, onConfirm) {
+            const modal = document.getElementById('confirm-modal');
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+
+            const okBtn = document.getElementById('confirm-ok-btn');
+            const cancelBtn = document.getElementById('confirm-cancel-btn');
+
+            const newOkBtn = okBtn.cloneNode(true);
+            const newCancelBtn = cancelBtn.cloneNode(true);
+            okBtn.parentNode.replaceChild(newOkBtn, okBtn);
+            cancelBtn.parentNode.replaceChild(newCancelBtn, cancelBtn);
+
+            newOkBtn.addEventListener('click', () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                onConfirm();
+            });
+
+            newCancelBtn.addEventListener('click', () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            });
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        // =====================================================================
+        // 4. GESTIÓN DE AÑOS Y NAVEGACIÓN
+        // =====================================================================
+        function populateYearDropdowns() {
+            const yearSet = new Set(availableYears.map(Number));
+            rentals.forEach(r => { if (r.year) yearSet.add(Number(r.year)); });
+            expenses.forEach(e => {
+                if (e.date) {
+                    const y = Number(e.date.split('-')[0]);
+                    if (y) yearSet.add(y);
+                }
+            });
+
+            availableYears = Array.from(yearSet).sort((a, b) => a - b);
+
+            const globalSelect = document.getElementById('global-year-filter');
+            const currentGlobalVal = globalSelect.value;
+
+            globalSelect.innerHTML = `<option value="ALL">Todos los Años (${availableYears[0]} - ${availableYears[availableYears.length - 1]})</option>`;
+            [...availableYears].reverse().forEach(yr => {
+                const opt = document.createElement('option');
+                opt.value = yr;
+                opt.textContent = `Año ${yr}`;
+                globalSelect.appendChild(opt);
+            });
+
+            if (currentGlobalVal === 'ALL' || availableYears.includes(Number(currentGlobalVal))) {
+                globalSelect.value = currentGlobalVal;
+            }
+
+            const rentalYearSelect = document.getElementById('rental-year');
+            const currentRentalVal = rentalYearSelect.value;
+            rentalYearSelect.innerHTML = '';
+            [...availableYears].reverse().forEach(yr => {
+                const opt = document.createElement('option');
+                opt.value = yr;
+                opt.textContent = `Año ${yr}`;
+                rentalYearSelect.appendChild(opt);
+            });
+            if (currentRentalVal && availableYears.includes(Number(currentRentalVal))) {
+                rentalYearSelect.value = currentRentalVal;
+            } else {
+                rentalYearSelect.value = availableYears[availableYears.length - 1];
+            }
+        }
+
+        window.handleGlobalYearChange = function() {
+            selectedGlobalYear = document.getElementById('global-year-filter').value;
+            refreshAllViews();
+        };
+
+        window.openYearModal = function() {
+            document.getElementById('new-year-input').value = '';
+            const modal = document.getElementById('year-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.getElementById('new-year-input').focus();
+        };
+
+        window.closeYearModal = function() {
+            const modal = document.getElementById('year-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        window.saveNewYear = async function() {
+            const val = parseInt(document.getElementById('new-year-input').value, 10);
+            if (!val || val < 1990 || val > 2100) {
+                showToast('Por favor ingrese un año válido (ej. 2027).', 'error');
+                return;
+            }
+            if (!availableYears.includes(val)) {
+                availableYears.push(val);
+                availableYears.sort((a, b) => a - b);
+                if (securityConfig && currentUser) {
+                    await updateDoc(getConfigDocRef(), { years: availableYears });
+                }
+                populateYearDropdowns();
+                showToast(`Año ${val} agregado correctamente.`);
+            } else {
+                showToast(`El año ${val} ya existe en la lista.`, 'info');
+            }
+            closeYearModal();
+            refreshAllViews();
+        };
+
+        window.switchTab = function(tabName) {
+            if (tabName === 'seguridad' && currentRole !== 'OWNER') return;
+
+            const tabs = ['resumen', 'alquileres', 'gastos', 'balance', 'seguridad'];
+            tabs.forEach(t => {
+                const view = document.getElementById(`view-${t}`);
+                const btn = document.getElementById(`tab-btn-${t}`);
+                if (!view || !btn) return;
+                if (t === tabName) {
+                    view.classList.remove('hidden');
+                    btn.classList.remove('tab-inactive');
+                    btn.classList.add('tab-active');
+                } else {
+                    view.classList.add('hidden');
+                    btn.classList.remove('tab-active');
+                    btn.classList.add('tab-inactive');
+                }
+            });
+
+            if (tabName === 'resumen') renderCharts();
+        };
+
+        window.filterByYearAndJump = function(year, targetTab) {
+            selectedGlobalYear = String(year);
+            document.getElementById('global-year-filter').value = selectedGlobalYear;
+            refreshAllViews();
+            switchTab(targetTab);
+        };
+
+        // =====================================================================
+        // 5. KPIs Y CÁLCULOS AUTOMÁTICOS
+        // =====================================================================
+        function getFilteredRentals() {
+            if (selectedGlobalYear === 'ALL') return rentals;
+            return rentals.filter(r => String(r.year) === String(selectedGlobalYear));
+        }
+
+        function getFilteredExpenses() {
+            if (selectedGlobalYear === 'ALL') return expenses;
+            return expenses.filter(e => e.date && e.date.startsWith(String(selectedGlobalYear)));
+        }
+
+        function updateKPIs() {
+            const fRentals = getFilteredRentals();
+            const fExpenses = getFilteredExpenses();
+
+            const totalIncome = fRentals.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+            const totalPending = fRentals.reduce((sum, r) => sum + Number(r.pending || 0), 0);
+            const totalExpense = fExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+            const balance = totalIncome - totalExpense;
+
+            const periodText = selectedGlobalYear === 'ALL' ? '(Histórico)' : `(Año ${selectedGlobalYear})`;
+
+            document.getElementById('kpi-income-label').textContent = `Total Alquileres ${periodText}`;
+            document.getElementById('kpi-income-value').textContent = formatCurrency(totalIncome);
+            document.getElementById('kpi-income-sub').textContent = `${fRentals.length} ${fRentals.length === 1 ? 'cobro registrado' : 'cobros registrados'}`;
+            document.getElementById('kpi-income-pending').textContent = totalPending > 0 ? `Por cobrar: ${formatCurrency(totalPending)}` : 'Sin saldos pendientes';
+
+            document.getElementById('kpi-expense-label').textContent = `Gastos de Cuidado ${periodText}`;
+            document.getElementById('kpi-expense-value').textContent = formatCurrency(totalExpense);
+            document.getElementById('kpi-expense-sub').textContent = `${fExpenses.length} ${fExpenses.length === 1 ? 'gasto registrado' : 'gastos registrados'}`;
+
+            if (fExpenses.length > 0) {
+                const catTotals = {};
+                fExpenses.forEach(e => {
+                    catTotals[e.category] = (catTotals[e.category] || 0) + Number(e.amount || 0);
+                });
+                const topCat = Object.entries(catTotals).sort((a, b) => b[1] - a[1])[0];
+                document.getElementById('kpi-expense-top').textContent = `Mayor: ${topCat[0].split(' ')[0]} (${formatCurrency(topCat[1])})`;
+            } else {
+                document.getElementById('kpi-expense-top').textContent = 'Sin gastos en este periodo';
+            }
+
+            document.getElementById('kpi-balance-label').textContent = `Saldo Disponible ${periodText}`;
+            const balValEl = document.getElementById('kpi-balance-value');
+            const balCardEl = document.getElementById('kpi-balance-card');
+            const balIconEl = document.getElementById('kpi-balance-icon');
+            const balStatusEl = document.getElementById('kpi-balance-status');
+
+            balValEl.textContent = formatCurrency(balance);
+
+            if (balance >= 0) {
+                balValEl.className = 'text-3xl sm:text-4xl font-extrabold text-campo-700 mt-2';
+                balCardEl.className = 'bg-white rounded-2xl p-6 shadow-sm border border-slate-200/80 border-l-4 border-l-campo-600 flex flex-col justify-between';
+                balIconEl.className = 'w-12 h-12 rounded-2xl bg-campo-50 text-campo-600 flex items-center justify-center text-2xl shrink-0';
+                balStatusEl.className = 'font-bold text-campo-700 flex items-center gap-1.5';
+                balStatusEl.innerHTML = `<i class="fa-solid fa-circle-check"></i> Saldo positivo disponible para Raquelita`;
+            } else {
+                balValEl.className = 'text-3xl sm:text-4xl font-extrabold text-red-600 mt-2';
+                balCardEl.className = 'bg-red-50/40 rounded-2xl p-6 shadow-sm border border-red-200 border-l-4 border-l-red-600 flex flex-col justify-between';
+                balIconEl.className = 'w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center text-2xl shrink-0';
+                balStatusEl.className = 'font-bold text-red-600 flex items-center gap-1.5';
+                balStatusEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> Gastos superan ingresos por ${formatCurrency(Math.abs(balance))}`;
+            }
+        }
+
+        // =====================================================================
+        // 6. CRUD DE ALQUILERES EN FIREBASE (CON AUDITORÍA Y PERMISOS)
+        // =====================================================================
+        window.togglePendingAmountField = function() {
+            const status = document.getElementById('rental-status').value;
+            const container = document.getElementById('rental-pending-container');
+            if (status === 'Pago Parcial' || status === 'Pendiente') {
+                container.classList.remove('hidden');
+            } else {
+                container.classList.add('hidden');
+                document.getElementById('rental-pending').value = 0;
+            }
+        };
+
+        window.handleRentalSubmit = async function(event) {
+            event.preventDefault();
+            if (!currentUser || !currentRole) return;
+
+            if (currentRole === 'COLLABORATOR' && securityConfig?.collabActive === false) {
+                showToast("Su acceso ha sido suspendido por el Dueño.", "error");
+                return;
+            }
+
+            const id = document.getElementById('rental-id').value;
+            // Solo el Dueño puede editar registros existentes
+            if (id && currentRole !== 'OWNER') {
+                showToast("Solo el Dueño puede editar registros existentes.", "error");
+                return;
+            }
+
+            const year = parseInt(document.getElementById('rental-year').value, 10);
+            const date = document.getElementById('rental-date').value;
+            const land = document.getElementById('rental-land').value.trim();
+            const tenant = document.getElementById('rental-tenant').value.trim();
+            const amount = parseFloat(document.getElementById('rental-amount').value) || 0;
+            const status = document.getElementById('rental-status').value;
+            const pending = status === 'Pagado' ? 0 : (parseFloat(document.getElementById('rental-pending').value) || 0);
+            const notes = document.getElementById('rental-notes').value.trim();
+
+            if (!land || !tenant || amount < 0) {
+                showToast('Complete los campos obligatorios del alquiler.', 'error');
+                return;
+            }
+
+            const actorLabel = currentRole === 'OWNER' ? 'Dueño' : 'Colaborador (Hermano)';
+
+            try {
+                if (id) {
+                    await updateDoc(doc(getRentalsColRef(), id), { year, date, land, tenant, amount, pending, status, notes });
+                    await logAuditAction('DUEÑO', 'Editó Alquiler', `Año ${year} - ${land} (${formatCurrency(amount)})`);
+                    showToast('Registro de alquiler actualizado.');
+                } else {
+                    const newId = 'r-' + Date.now();
+                    await setDoc(doc(getRentalsColRef(), newId), {
+                        year, date, land, tenant, amount, pending, status, notes,
+                        createdBy: actorLabel,
+                        createdAt: new Date().toISOString()
+                    });
+                    await logAuditAction(
+                        currentRole === 'OWNER' ? 'DUEÑO' : 'COLABORADOR',
+                        'Registró Alquiler',
+                        `Año ${year} - ${land}: ${formatCurrency(amount)}`
+                    );
+                    showToast('Alquiler guardado y sincronizado en la nube.');
+                }
+                resetRentalForm();
+            } catch (err) {
+                console.error(err);
+                showToast("Error al guardar el alquiler en la nube.", "error");
+            }
+        };
+
+        window.editRental = function(id) {
+            if (currentRole !== 'OWNER') return;
+            const rental = rentals.find(r => r.id === id);
+            if (!rental) return;
+
+            switchTab('alquileres');
+            document.getElementById('rental-id').value = rental.id;
+            document.getElementById('rental-year').value = rental.year;
+            document.getElementById('rental-date').value = rental.date;
+            document.getElementById('rental-land').value = rental.land;
+            document.getElementById('rental-tenant').value = rental.tenant;
+            document.getElementById('rental-amount').value = rental.amount;
+            document.getElementById('rental-status').value = rental.status;
+            document.getElementById('rental-pending').value = rental.pending || 0;
+            document.getElementById('rental-notes').value = rental.notes || '';
+
+            togglePendingAmountField();
+
+            document.getElementById('rental-form-title').textContent = 'Editar Alquiler de Terreno (Modo Dueño)';
+            document.getElementById('rental-submit-btn').innerHTML = '<i class="fa-solid fa-floppy-disk"></i><span>Actualizar Alquiler</span>';
+            document.getElementById('cancel-edit-rental').classList.remove('hidden');
+
+            document.getElementById('rental-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        };
+
+        window.resetRentalForm = function() {
+            document.getElementById('rental-form').reset();
+            document.getElementById('rental-id').value = '';
+            document.getElementById('rental-date').value = new Date().toISOString().split('T')[0];
+            document.getElementById('rental-status').value = 'Pagado';
+            togglePendingAmountField();
+
+            document.getElementById('rental-form-title').textContent = 'Registrar Alquiler de Terreno';
+            document.getElementById('rental-submit-btn').innerHTML = '<i class="fa-solid fa-circle-check text-lg"></i><span>Guardar Registro de Alquiler</span>';
+            document.getElementById('cancel-edit-rental').classList.add('hidden');
+        };
+
+        window.deleteRental = function(id) {
+            if (currentRole !== 'OWNER') return;
+            const target = rentals.find(r => r.id === id);
+            openConfirmModal(
+                'Eliminar Alquiler (Acción de Dueño)',
+                '¿Está seguro de eliminar este registro de alquiler de la base de datos?',
+                async () => {
+                    try {
+                        await deleteDoc(doc(getRentalsColRef(), id));
+                        await logAuditAction('DUEÑO', 'Eliminó Alquiler', target ? `${target.land} (${target.year})` : id);
+                        showToast('Registro de alquiler eliminado.');
+                    } catch (err) {
+                        showToast('Error al eliminar el registro.', 'error');
+                    }
+                }
+            );
+        };
+
+        function renderRentalsTable() {
+            const tbody = document.getElementById('rentals-table-body');
+            const search = (document.getElementById('rental-search').value || '').toLowerCase();
+            let list = getFilteredRentals();
+
+            if (search) {
+                list = list.filter(r =>
+                    (r.land || '').toLowerCase().includes(search) ||
+                    (r.tenant || '').toLowerCase().includes(search) ||
+                    (r.notes && r.notes.toLowerCase().includes(search)) ||
+                    String(r.year).includes(search)
+                );
+            }
+
+            list.sort((a, b) => b.year - a.year || (b.date || '').localeCompare(a.date || ''));
+
+            document.getElementById('rentals-table-subtitle').textContent =
+                `Mostrando ${list.length} ${list.length === 1 ? 'registro' : 'registros'} ${selectedGlobalYear !== 'ALL' ? 'del año ' + selectedGlobalYear : 'históricos'}`;
+
+            const isOwner = currentRole === 'OWNER';
+
+            if (list.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="${isOwner ? 8 : 7}" class="py-12 text-center text-slate-500">
+                            <i class="fa-solid fa-wheat-awn text-4xl text-slate-300 mb-3 block"></i>
+                            <p class="font-semibold text-base">No se encontraron registros de alquileres.</p>
+                        </td>
+                    </tr>`;
+                return;
+            }
+
+            tbody.innerHTML = list.map(r => {
+                let statusBadge = '';
+                if (r.status === 'Pagado') {
+                    statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800"><i class="fa-solid fa-check"></i> Pagado</span>`;
+                } else if (r.status === 'Pago Parcial') {
+                    statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800"><i class="fa-solid fa-clock"></i> Parcial (Falta ${formatCurrency(r.pending)})</span>`;
+                } else {
+                    statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 text-red-800"><i class="fa-solid fa-hourglass-half"></i> Pendiente (${formatCurrency(r.pending)})</span>`;
+                }
+
+                const authorBadge = (r.createdBy || '').includes('Colaborador')
+                    ? `<span class="text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md">Colaborador</span>`
+                    : `<span class="text-xs font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md">${r.createdBy || 'Dueño'}</span>`;
+
+                const actionsCell = isOwner ? `
+                    <td class="py-4 px-4 text-center whitespace-nowrap no-print">
+                        <div class="inline-flex items-center gap-1.5">
+                            <button onclick="editRental('${r.id}')" title="Editar" class="p-2 rounded-lg text-slate-600 hover:text-campo-700 hover:bg-campo-100 transition cursor-pointer">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                            </button>
+                            <button onclick="deleteRental('${r.id}')" title="Eliminar" class="p-2 rounded-lg text-slate-600 hover:text-red-600 hover:bg-red-50 transition cursor-pointer">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </div>
+                    </td>` : '';
+
+                return `
+                    <tr class="hover:bg-emerald-50/40 transition">
+                        <td class="py-4 px-4 font-extrabold text-campo-800">${r.year}</td>
+                        <td class="py-4 px-4 text-slate-600 whitespace-nowrap">${formatDate(r.date)}</td>
+                        <td class="py-4 px-4">
+                            <div class="font-bold text-slate-800">${r.land}</div>
+                            ${r.notes ? `<div class="text-xs text-slate-500 mt-0.5">${r.notes}</div>` : ''}
+                        </td>
+                        <td class="py-4 px-4 text-slate-700 font-medium">${r.tenant}</td>
+                        <td class="py-4 px-4 whitespace-nowrap">${statusBadge}</td>
+                        <td class="py-4 px-4 whitespace-nowrap">${authorBadge}</td>
+                        <td class="py-4 px-4 text-right font-extrabold text-emerald-700 whitespace-nowrap">${formatCurrency(r.amount)}</td>
+                        ${actionsCell}
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // =====================================================================
+        // 7. CRUD DE GASTOS EN FIREBASE (CON AUDITORÍA Y PERMISOS)
+        // =====================================================================
+        function renderCategoryButtons() {
+            const grid = document.getElementById('category-selector-grid');
+            const selectedCat = document.getElementById('expense-category').value;
+
+            grid.innerHTML = EXPENSE_CATEGORIES.map(cat => {
+                const isSelected = cat.id === selectedCat;
+                const activeClasses = isSelected
+                    ? `ring-2 ring-blue-600 ${cat.bg} ${cat.text} border-blue-600 shadow-sm`
+                    : `bg-white hover:bg-slate-50 text-slate-700 border-slate-200`;
+
+                return `
+                    <button type="button" onclick="selectExpenseCategory('${cat.id}')"
+                        class="flex flex-col items-center justify-center p-3.5 rounded-xl border-2 transition text-center gap-1.5 cursor-pointer ${activeClasses}">
+                        <i class="fa-solid ${cat.icon} text-2xl ${isSelected ? '' : cat.text}"></i>
+                        <span class="text-xs font-bold leading-tight">${cat.label}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        window.selectExpenseCategory = function(catId) {
+            document.getElementById('expense-category').value = catId;
+            renderCategoryButtons();
+        };
+
+        window.handleExpenseSubmit = async function(event) {
+            event.preventDefault();
+            if (!currentUser || !currentRole) return;
+
+            if (currentRole === 'COLLABORATOR' && securityConfig?.collabActive === false) {
+                showToast("Su acceso ha sido suspendido por el Dueño.", "error");
+                return;
+            }
+
+            const id = document.getElementById('expense-id').value;
+            if (id && currentRole !== 'OWNER') {
+                showToast("Solo el Dueño puede editar gastos existentes.", "error");
+                return;
+            }
+
+            const category = document.getElementById('expense-category').value;
+            const date = document.getElementById('expense-date').value;
+            const desc = document.getElementById('expense-desc').value.trim();
+            const amount = parseFloat(document.getElementById('expense-amount').value) || 0;
+            const receipt = document.getElementById('expense-receipt').value.trim();
+
+            if (!date || !desc || amount <= 0) {
+                showToast('Ingrese fecha, descripción y un monto mayor a 0.', 'error');
+                return;
+            }
+
+            const actorLabel = currentRole === 'OWNER' ? 'Dueño' : 'Colaborador (Hermano)';
+
+            try {
+                if (id) {
+                    await updateDoc(doc(getExpensesColRef(), id), { date, category, desc, amount, receipt });
+                    await logAuditAction('DUEÑO', 'Editó Gasto', `${category}: ${desc} (${formatCurrency(amount)})`);
+                    showToast('Gasto actualizado correctamente.');
+                } else {
+                    const newId = 'e-' + Date.now();
+                    await setDoc(doc(getExpensesColRef(), newId), {
+                        date, category, desc, amount, receipt,
+                        createdBy: actorLabel,
+                        createdAt: new Date().toISOString()
+                    });
+                    await logAuditAction(
+                        currentRole === 'OWNER' ? 'DUEÑO' : 'COLABORADOR',
+                        'Registró Gasto',
+                        `${category} - ${desc}: ${formatCurrency(amount)}`
+                    );
+                    showToast('Gasto registrado y sincronizado en la nube.');
+                }
+                resetExpenseForm();
+            } catch (err) {
+                console.error(err);
+                showToast("Error al guardar el gasto en la nube.", "error");
+            }
+        };
+
+        window.editExpense = function(id) {
+            if (currentRole !== 'OWNER') return;
+            const exp = expenses.find(e => e.id === id);
+            if (!exp) return;
+
+            switchTab('gastos');
+            document.getElementById('expense-id').value = exp.id;
+            document.getElementById('expense-date').value = exp.date;
+            document.getElementById('expense-desc').value = exp.desc;
+            document.getElementById('expense-amount').value = exp.amount;
+            document.getElementById('expense-receipt').value = exp.receipt || '';
+            selectExpenseCategory(exp.category);
+
+            document.getElementById('expense-form-title').textContent = 'Editar Gasto de Cuidado (Modo Dueño)';
+            document.getElementById('expense-submit-btn').innerHTML = '<i class="fa-solid fa-floppy-disk"></i><span>Actualizar Gasto</span>';
+            document.getElementById('cancel-edit-expense').classList.remove('hidden');
+
+            document.getElementById('expense-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        };
+
+        window.resetExpenseForm = function() {
+            document.getElementById('expense-form').reset();
+            document.getElementById('expense-id').value = '';
+            document.getElementById('expense-date').value = new Date().toISOString().split('T')[0];
+            selectExpenseCategory('Medicinas y Farmacia');
+
+            document.getElementById('expense-form-title').textContent = 'Registrar Gasto de Cuidado';
+            document.getElementById('expense-submit-btn').innerHTML = '<i class="fa-solid fa-plus-circle text-lg"></i><span>Guardar Gasto</span>';
+            document.getElementById('cancel-edit-expense').classList.add('hidden');
+        };
+
+        window.deleteExpense = function(id) {
+            if (currentRole !== 'OWNER') return;
+            const target = expenses.find(e => e.id === id);
+            openConfirmModal(
+                'Eliminar Gasto (Acción de Dueño)',
+                '¿Está seguro de eliminar este gasto? El saldo disponible se recalculará automáticamente.',
+                async () => {
+                    try {
+                        await deleteDoc(doc(getExpensesColRef(), id));
+                        await logAuditAction('DUEÑO', 'Eliminó Gasto', target ? `${target.desc} (${formatCurrency(target.amount)})` : id);
+                        showToast('Gasto eliminado correctamente.');
+                    } catch (err) {
+                        showToast('Error al eliminar el gasto.', 'error');
+                    }
+                }
+            );
+        };
+
+        function renderExpensesTable() {
+            const tbody = document.getElementById('expenses-table-body');
+            const catFilter = document.getElementById('expense-category-filter').value;
+            const search = (document.getElementById('expense-search').value || '').toLowerCase();
+
+            let list = getFilteredExpenses();
+
+            if (catFilter !== 'ALL') {
+                list = list.filter(e => e.category === catFilter);
+            }
+
+            if (search) {
+                list = list.filter(e =>
+                    (e.desc || '').toLowerCase().includes(search) ||
+                    (e.category || '').toLowerCase().includes(search) ||
+                    (e.receipt && e.receipt.toLowerCase().includes(search))
+                );
+            }
+
+            list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+            const totalFiltered = list.reduce((s, e) => s + Number(e.amount || 0), 0);
+            document.getElementById('expenses-table-subtitle').textContent =
+                `Mostrando ${list.length} gastos • Suma filtrada: ${formatCurrency(totalFiltered)}`;
+
+            const isOwner = currentRole === 'OWNER';
+
+            if (list.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="${isOwner ? 7 : 6}" class="py-12 text-center text-slate-500">
+                            <i class="fa-solid fa-notes-medical text-4xl text-slate-300 mb-3 block"></i>
+                            <p class="font-semibold text-base">No se encontraron gastos registrados con estos filtros.</p>
+                        </td>
+                    </tr>`;
+                return;
+            }
+
+            tbody.innerHTML = list.map(e => {
+                const catMeta = getCategoryMeta(e.category);
+                const authorBadge = (e.createdBy || '').includes('Colaborador')
+                    ? `<span class="text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md">Colaborador</span>`
+                    : `<span class="text-xs font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md">${e.createdBy || 'Dueño'}</span>`;
+
+                const actionsCell = isOwner ? `
+                    <td class="py-4 px-4 text-center whitespace-nowrap no-print">
+                        <div class="inline-flex items-center gap-1.5">
+                            <button onclick="editExpense('${e.id}')" title="Editar" class="p-2 rounded-lg text-slate-600 hover:text-blue-700 hover:bg-blue-100 transition cursor-pointer">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                            </button>
+                            <button onclick="deleteExpense('${e.id}')" title="Eliminar" class="p-2 rounded-lg text-slate-600 hover:text-red-600 hover:bg-red-50 transition cursor-pointer">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </div>
+                    </td>` : '';
+
+                return `
+                    <tr class="hover:bg-blue-50/40 transition">
+                        <td class="py-4 px-4 text-slate-600 font-medium whitespace-nowrap">${formatDate(e.date)}</td>
+                        <td class="py-4 px-4 whitespace-nowrap">
+                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${catMeta.bg} ${catMeta.text} border ${catMeta.border}">
+                                <i class="fa-solid ${catMeta.icon}"></i>
+                                ${e.category}
+                            </span>
+                        </td>
+                        <td class="py-4 px-4 font-semibold text-slate-800">${e.desc}</td>
+                        <td class="py-4 px-4 text-slate-500 text-sm">${e.receipt || '-'}</td>
+                        <td class="py-4 px-4 whitespace-nowrap">${authorBadge}</td>
+                        <td class="py-4 px-4 text-right font-extrabold text-blue-700 whitespace-nowrap">${formatCurrency(e.amount)}</td>
+                        ${actionsCell}
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // =====================================================================
+        // 8. BALANCE ANUAL, LISTAS RECIENTES Y GRÁFICOS
+        // =====================================================================
+        function renderAnnualBalanceTable() {
+            const tbody = document.getElementById('annual-balance-body');
+            const tfoot = document.getElementById('annual-balance-foot');
+            const yearsSorted = [...availableYears].sort((a, b) => a - b);
+
+            let runningAccumulated = 0;
+            let grandTotalIncome = 0;
+            let grandTotalExpense = 0;
+
+            const rowsHtml = yearsSorted.map(yr => {
+                const yrIncome = rentals.filter(r => Number(r.year) === yr).reduce((sum, r) => sum + Number(r.amount || 0), 0);
+                const yrExpense = expenses.filter(e => e.date && e.date.startsWith(String(yr))).reduce((sum, e) => sum + Number(e.amount || 0), 0);
+
+                const yrBalance = yrIncome - yrExpense;
+                runningAccumulated += yrBalance;
+                grandTotalIncome += yrIncome;
+                grandTotalExpense += yrExpense;
+
+                const isHighlighted = String(selectedGlobalYear) === String(yr);
+                const rowBg = isHighlighted ? 'bg-amber-50/70' : 'hover:bg-slate-50';
+                const yrBalClass = yrBalance >= 0 ? 'text-emerald-700' : 'text-red-600';
+                const accBalClass = runningAccumulated >= 0 ? 'text-campo-800 bg-campo-50' : 'text-red-700 bg-red-50';
+
+                return `
+                    <tr class="${rowBg} transition">
+                        <td class="py-4 px-5 font-extrabold text-slate-800 text-base">
+                            Año ${yr}
+                            ${isHighlighted ? '<span class="ml-2 text-xs bg-amber-200 text-amber-900 px-2 py-0.5 rounded-full">Seleccionado</span>' : ''}
+                        </td>
+                        <td class="py-4 px-5 text-right font-bold text-emerald-700 whitespace-nowrap">${formatCurrency(yrIncome)}</td>
+                        <td class="py-4 px-5 text-right font-bold text-blue-700 whitespace-nowrap">${formatCurrency(yrExpense)}</td>
+                        <td class="py-4 px-5 text-right font-extrabold ${yrBalClass} whitespace-nowrap">
+                            ${yrBalance >= 0 ? '+' : ''}${formatCurrency(yrBalance)}
+                        </td>
+                        <td class="py-4 px-5 text-right font-extrabold whitespace-nowrap">
+                            <span class="px-3 py-1 rounded-lg ${accBalClass}">${formatCurrency(runningAccumulated)}</span>
+                        </td>
+                        <td class="py-4 px-5 text-center whitespace-nowrap no-print">
+                            <div class="inline-flex gap-1.5">
+                                <button onclick="filterByYearAndJump(${yr}, 'alquileres')" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition cursor-pointer">
+                                    Alquileres
+                                </button>
+                                <button onclick="filterByYearAndJump(${yr}, 'gastos')" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 transition cursor-pointer">
+                                    Gastos
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            tbody.innerHTML = rowsHtml;
+
+            const grandBalance = grandTotalIncome - grandTotalExpense;
+            tfoot.innerHTML = `
+                <tr>
+                    <td class="py-4 px-5">TOTAL HISTÓRICO (${yearsSorted[0]} - ${yearsSorted[yearsSorted.length - 1]})</td>
+                    <td class="py-4 px-5 text-right text-emerald-800 whitespace-nowrap">${formatCurrency(grandTotalIncome)}</td>
+                    <td class="py-4 px-5 text-right text-blue-800 whitespace-nowrap">${formatCurrency(grandTotalExpense)}</td>
+                    <td class="py-4 px-5 text-right ${grandBalance >= 0 ? 'text-campo-800' : 'text-red-700'} whitespace-nowrap">${formatCurrency(grandBalance)}</td>
+                    <td class="py-4 px-5 text-right ${grandBalance >= 0 ? 'text-campo-800' : 'text-red-700'} whitespace-nowrap">${formatCurrency(grandBalance)}</td>
+                    <td class="py-4 px-5 no-print"></td>
+                </tr>
+            `;
+
+            const catGrid = document.getElementById('historical-categories-grid');
+            const totalAllExpenses = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+
+            catGrid.innerHTML = EXPENSE_CATEGORIES.map(cat => {
+                const sumCat = expenses.filter(e => e.category === cat.id).reduce((s, e) => s + Number(e.amount || 0), 0);
+                const pct = totalAllExpenses > 0 ? ((sumCat / totalAllExpenses) * 100).toFixed(1) : '0.0';
+
+                return `
+                    <div class="p-4 rounded-xl border ${cat.border} ${cat.bg} flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-lg bg-white flex items-center justify-center ${cat.text} text-lg shadow-xs">
+                                <i class="fa-solid ${cat.icon}"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm font-bold text-slate-800">${cat.label}</p>
+                                <p class="text-xs font-semibold text-slate-500">${pct}% del total de gastos</p>
+                            </div>
+                        </div>
+                        <span class="font-extrabold text-base ${cat.text}">${formatCurrency(sumCat)}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderRecentLists() {
+            const recentRentals = [...getFilteredRentals()]
+                .sort((a, b) => b.year - a.year || (b.date || '').localeCompare(a.date || ''))
+                .slice(0, 4);
+
+            const rListEl = document.getElementById('recent-rentals-list');
+            if (recentRentals.length === 0) {
+                rListEl.innerHTML = `<p class="py-6 text-center text-sm text-slate-400">No hay alquileres registrados en este filtro.</p>`;
+            } else {
+                rListEl.innerHTML = recentRentals.map(r => `
+                    <div class="py-3 flex items-center justify-between gap-3">
+                        <div>
+                            <p class="font-bold text-slate-800 text-sm">${r.land} <span class="text-xs font-extrabold text-campo-700 bg-campo-100 px-2 py-0.5 rounded-md ml-1">${r.year}</span></p>
+                            <p class="text-xs text-slate-500">${r.tenant} • ${formatDate(r.date)}</p>
+                        </div>
+                        <span class="font-extrabold text-emerald-700 text-sm sm:text-base whitespace-nowrap">${formatCurrency(r.amount)}</span>
+                    </div>
+                `).join('');
+            }
+
+            const recentExpenses = [...getFilteredExpenses()]
+                .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+                .slice(0, 4);
+
+            const eListEl = document.getElementById('recent-expenses-list');
+            if (recentExpenses.length === 0) {
+                eListEl.innerHTML = `<p class="py-6 text-center text-sm text-slate-400">No hay gastos registrados en este filtro.</p>`;
+            } else {
+                eListEl.innerHTML = recentExpenses.map(e => {
+                    const meta = getCategoryMeta(e.category);
+                    return `
+                        <div class="py-3 flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="w-9 h-9 rounded-lg ${meta.bg} ${meta.text} flex items-center justify-center shrink-0">
+                                    <i class="fa-solid ${meta.icon}"></i>
+                                </div>
+                                <div class="truncate">
+                                    <p class="font-bold text-slate-800 text-sm truncate">${e.desc}</p>
+                                    <p class="text-xs text-slate-500">${e.category} • ${formatDate(e.date)}</p>
+                                </div>
+                            </div>
+                            <span class="font-extrabold text-blue-700 text-sm sm:text-base whitespace-nowrap">${formatCurrency(e.amount)}</span>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        function renderCharts() {
+            const yearsSorted = [...availableYears].sort((a, b) => a - b);
+            const incomeData = yearsSorted.map(yr => rentals.filter(r => Number(r.year) === yr).reduce((s, r) => s + Number(r.amount || 0), 0));
+            const expenseData = yearsSorted.map(yr => expenses.filter(e => e.date && e.date.startsWith(String(yr))).reduce((s, e) => s + Number(e.amount || 0), 0));
+
+            const ctxAnnual = document.getElementById('annualChart').getContext('2d');
+            if (annualChartInstance) annualChartInstance.destroy();
+
+            annualChartInstance = new Chart(ctxAnnual, {
+                type: 'bar',
+                data: {
+                    labels: yearsSorted.map(String),
+                    datasets: [
+                        { label: 'Alquileres (Ingresos S/)', data: incomeData, backgroundColor: '#16a34a', borderRadius: 6 },
+                        { label: 'Gastos de Cuidado (S/)', data: expenseData, backgroundColor: '#2563eb', borderRadius: 6 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'top', labels: { font: { family: 'Inter', weight: '600', size: 12 } } },
+                        tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${formatCurrency(ctx.parsed.y)}` } }
+                    },
+                    scales: { y: { beginAtZero: true, ticks: { callback: val => 'S/ ' + val.toLocaleString('es-PE') } } }
+                }
+            });
+
+            const fExpenses = getFilteredExpenses();
+            const catTotals = EXPENSE_CATEGORIES.map(cat => ({
+                ...cat,
+                total: fExpenses.filter(e => e.category === cat.id).reduce((s, e) => s + Number(e.amount || 0), 0)
+            }));
+
+            const nonZeroCats = catTotals.filter(c => c.total > 0);
+            document.getElementById('category-chart-subtitle').textContent =
+                selectedGlobalYear === 'ALL' ? 'Distribución histórica total' : `Distribución del año ${selectedGlobalYear}`;
+
+            const ctxCat = document.getElementById('categoryChart').getContext('2d');
+            if (categoryChartInstance) categoryChartInstance.destroy();
+
+            categoryChartInstance = new Chart(ctxCat, {
+                type: 'doughnut',
+                data: {
+                    labels: nonZeroCats.length > 0 ? nonZeroCats.map(c => c.label) : ['Sin gastos'],
+                    datasets: [{
+                        data: nonZeroCats.length > 0 ? nonZeroCats.map(c => c.total) : [1],
+                        backgroundColor: nonZeroCats.length > 0 ? nonZeroCats.map(c => c.color) : ['#e2e8f0'],
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '62%',
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { enabled: nonZeroCats.length > 0, callbacks: { label: ctx => `${ctx.label}: ${formatCurrency(ctx.parsed)}` } }
+                    }
+                }
+            });
+
+            const legendList = document.getElementById('category-legend-list');
+            if (nonZeroCats.length === 0) {
+                legendList.innerHTML = `<p class="text-center text-slate-400 text-xs py-2">No hay gastos registrados en este periodo.</p>`;
+            } else {
+                legendList.innerHTML = nonZeroCats
+                    .sort((a, b) => b.total - a.total)
+                    .map(c => `
+                        <div class="flex items-center justify-between text-xs py-1 border-b border-slate-50">
+                            <span class="flex items-center gap-2 font-semibold text-slate-700">
+                                <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${c.color}"></span>
+                                ${c.label}
+                            </span>
+                            <span class="font-bold text-slate-900">${formatCurrency(c.total)}</span>
+                        </div>
+                    `).join('');
+            }
+        }
+
+        // =====================================================================
+        // 9. DATOS DE EJEMPLO, LIMPIEZA TOTAL (SOLO DUEÑO) Y EXPORTACIÓN CSV
+        // =====================================================================
+        async function seedDemoDataToCloud() {
+            const demoRentals = [
+                { id: 'r-2018-1', year: 2018, date: '2018-04-15', land: 'Parcela El Sauce (3 Has)', tenant: 'Hermano (Administración)', amount: 7500, pending: 0, status: 'Pagado', notes: 'Campaña anual 2018', createdBy: 'Plantilla Inicial' },
+                { id: 'r-2019-1', year: 2019, date: '2019-04-20', land: 'Parcela El Sauce (3 Has)', tenant: 'Hermano (Administración)', amount: 8000, pending: 0, status: 'Pagado', notes: 'Campaña anual 2019', createdBy: 'Plantilla Inicial' },
+                { id: 'r-2020-1', year: 2020, date: '2020-05-10', land: 'Parcela El Sauce (3 Has)', tenant: 'Hermano (Administración)', amount: 8200, pending: 0, status: 'Pagado', notes: 'Campaña anual 2020', createdBy: 'Plantilla Inicial' },
+                { id: 'r-2021-1', year: 2021, date: '2021-04-18', land: 'Parcela El Sauce (3 Has)', tenant: 'Hermano (Administración)', amount: 8800, pending: 0, status: 'Pagado', notes: 'Campaña anual 2021', createdBy: 'Plantilla Inicial' },
+                { id: 'r-2022-1', year: 2022, date: '2022-04-25', land: 'Parcela El Sauce (3 Has)', tenant: 'Hermano (Administración)', amount: 9500, pending: 0, status: 'Pagado', notes: 'Campaña anual 2022', createdBy: 'Plantilla Inicial' },
+                { id: 'r-2023-1', year: 2023, date: '2023-05-05', land: 'Parcela El Sauce (3 Has)', tenant: 'Hermano (Administración)', amount: 10000, pending: 0, status: 'Pagado', notes: 'Campaña anual 2023', createdBy: 'Plantilla Inicial' },
+                { id: 'r-2024-1', year: 2024, date: '2024-04-12', land: 'Parcela El Sauce (3 Has)', tenant: 'Hermano (Administración)', amount: 10500, pending: 0, status: 'Pagado', notes: 'Campaña anual 2024', createdBy: 'Plantilla Inicial' },
+                { id: 'r-2025-1', year: 2025, date: '2025-04-19', land: 'Parcela El Sauce (3 Has)', tenant: 'Hermano (Administración)', amount: 11000, pending: 0, status: 'Pagado', notes: 'Campaña anual 2025', createdBy: 'Plantilla Inicial' },
+                { id: 'r-2026-1', year: 2026, date: '2026-04-10', land: 'Parcela El Sauce (3 Has)', tenant: 'Hermano (Administración)', amount: 7500, pending: 4000, status: 'Pago Parcial', notes: 'Adelanto campaña 2026', createdBy: 'Plantilla Inicial' }
+            ];
+
+            const demoExpenses = [
+                { id: 'e-2020-1', date: '2020-07-08', category: 'Equipo Médico', desc: 'Silla de ruedas ortopédica plegable reforzada', amount: 1450, receipt: 'Ortopedia del Norte', createdBy: 'Plantilla Inicial' },
+                { id: 'e-2021-1', date: '2021-03-14', category: 'Equipo Médico', desc: 'Cama clínica hospitalaria + colchón antiescaras', amount: 2650, receipt: 'Importaciones Médicas', createdBy: 'Plantilla Inicial' },
+                { id: 'e-2023-1', date: '2023-08-14', category: 'Víveres y Alimentación', desc: 'Alimentación balanceada y suplementos Ensure', amount: 4100, receipt: 'Mercado', createdBy: 'Plantilla Inicial' },
+                { id: 'e-2024-1', date: '2024-09-15', category: 'Medicinas y Farmacia', desc: 'Medicamentos permanentes y control médico', amount: 3450, receipt: 'Inkafarma', createdBy: 'Plantilla Inicial' },
+                { id: 'e-2025-1', date: '2025-10-05', category: 'Pañales y Aseo Personal', desc: 'Pañales adulto, cremas dérmicas y aseo', amount: 2850, receipt: 'Distribuidora', createdBy: 'Plantilla Inicial' },
+                { id: 'e-2026-1', date: '2026-02-14', category: 'Medicinas y Farmacia', desc: 'Medicinas mensuales y jarabes', amount: 1680, receipt: 'Inkafarma', createdBy: 'Plantilla Inicial' }
+            ];
+
+            for (const r of demoRentals) {
+                await setDoc(doc(getRentalsColRef(), r.id), r);
+            }
+            for (const e of demoExpenses) {
+                await setDoc(doc(getExpensesColRef(), e.id), e);
+            }
+        }
+
+        window.confirmClearData = function() {
+            if (currentRole !== 'OWNER') return;
+            openConfirmModal(
+                'Borrar Todos los Registros (Solo Dueño)',
+                '¿Está seguro de eliminar TODOS los alquileres y gastos de la base de datos para empezar desde cero? Esta acción no se puede deshacer.',
+                async () => {
+                    try {
+                        for (const r of rentals) await deleteDoc(doc(getRentalsColRef(), r.id));
+                        for (const e of expenses) await deleteDoc(doc(getExpensesColRef(), e.id));
+                        await logAuditAction('DUEÑO', 'Limpió Base de Datos', 'Se eliminaron todos los registros para iniciar en cero.');
+                        showToast('Todos los registros han sido eliminados.');
+                    } catch (err) {
+                        showToast('Error al limpiar la base de datos.', 'error');
+                    }
+                }
+            );
+        };
+
+        window.confirmRestoreDemo = function() {
+            if (currentRole !== 'OWNER') return;
+            openConfirmModal(
+                'Cargar Datos de Ejemplo',
+                '¿Desea cargar registros de muestra para explorar las gráficas y reportes?',
+                async () => {
+                    try {
+                        await seedDemoDataToCloud();
+                        await logAuditAction('DUEÑO', 'Cargó Datos de Ejemplo', 'Se insertó plantilla de muestra.');
+                        showToast('Datos de ejemplo cargados en la nube.');
+                    } catch (err) {
+                        showToast('Error al cargar ejemplos.', 'error');
+                    }
+                }
+            );
+        };
+
+        window.exportToCSV = function() {
+            let csvContent = '\uFEFF';
+            csvContent += 'REPORTE PATRIMONIAL Y DE CUIDADOS - SRA. RAQUELITA\n';
+            csvContent += `Emitido por:;${securityConfig?.ownerName || 'Dueño'};Fecha:;${new Date().toLocaleDateString('es-PE')}\n\n`;
+
+            csvContent += '1. RESUMEN ANUAL COMPARATIVO\n';
+            csvContent += 'Año;Total Alquileres (S/);Total Gastos Cuidado (S/);Balance del Año (S/);Saldo Acumulado (S/)\n';
+
+            const yearsSorted = [...availableYears].sort((a, b) => a - b);
+            let acc = 0;
+            yearsSorted.forEach(yr => {
+                const inc = rentals.filter(r => Number(r.year) === yr).reduce((s, r) => s + Number(r.amount || 0), 0);
+                const exp = expenses.filter(e => e.date && e.date.startsWith(String(yr))).reduce((s, e) => s + Number(e.amount || 0), 0);
+                const bal = inc - exp;
+                acc += bal;
+                csvContent += `${yr};${inc.toFixed(2)};${exp.toFixed(2)};${bal.toFixed(2)};${acc.toFixed(2)}\n`;
+            });
+
+            csvContent += '\n2. DETALLE DE ALQUILERES DE TERRENOS (INGRESOS)\n';
+            csvContent += 'Año;Fecha;Terreno / Parcela;Inquilino;Estado;Registrado Por;Monto Cobrado (S/);Monto Pendiente (S/);Observaciones\n';
+            [...rentals].sort((a, b) => b.year - a.year).forEach(r => {
+                csvContent += `${r.year};${formatDate(r.date)};"${r.land}";"${r.tenant}";${r.status};"${r.createdBy || 'Dueño'}";${Number(r.amount).toFixed(2)};${Number(r.pending || 0).toFixed(2)};"${r.notes || ''}"\n`;
+            });
+
+            csvContent += '\n3. DETALLE DE GASTOS DE CUIDADO DE RAQUELITA (EGRESOS)\n';
+            csvContent += 'Fecha;Categoria;Descripcion Detallada;Comprobante / Nota;Registrado Por;Monto (S/)\n';
+            [...expenses].sort((a, b) => (b.date || '').localeCompare(a.date || '')).forEach(e => {
+                csvContent += `${formatDate(e.date)};"${e.category}";"${e.desc}";"${e.receipt || ''}";"${e.createdBy || 'Dueño'}";${Number(e.amount).toFixed(2)}\n`;
+            });
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', `Contabilidad_RAQUELITA_${new Date().toISOString().split('T')[0]}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast('Archivo Excel (CSV) descargado correctamente.');
+        };
+
+        function refreshAllViews() {
+            updateKPIs();
+            renderRentalsTable();
+            renderExpensesTable();
+            renderAnnualBalanceTable();
+            renderRecentLists();
+            renderCharts();
+            if (currentRole === 'OWNER') renderAuditLogs();
+        }
+
+        // Arrancar conexión segura en la nube
+        bootstrapCloud();
+    </script>
+</body>
+</html>
