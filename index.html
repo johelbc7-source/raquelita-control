@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAQUELITA - Contabilidad Familiar</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @media print { .no-print { display: none !important; } }
+  </style>
+</head>
+<body class="min-h-screen bg-stone-100 text-slate-800">
+
+  <!-- MODAL DE ACCESO -->
+  <div id="authBox" class="fixed inset-0 z-50 bg-emerald-950/90 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-xl shadow-2xl overflow-hidden border border-emerald-800">
+      <div class="bg-[#2e6b3e] text-white p-5 text-center">
+        <div class="text-[11px] uppercase tracking-wider bg-black/25 inline-block px-2.5 py-0.5 rounded mb-1">Acceso RAQUELITA</div>
+        <h2 class="text-xl font-bold">RAQUELITA — Contabilidad Familiar</h2>
+        <p class="text-xs text-emerald-100">Alquileres por Topos (Ocoña) y Cuidados</p>
+      </div>
+      <div class="p-5 space-y-3">
+        <div class="grid grid-cols-2 gap-2 bg-stone-100 p-1 rounded-lg">
+          <button id="tabOwner" type="button" onclick="setAuthTab('owner')" class="py-1.5 rounded text-xs font-bold bg-[#2e6b3e] text-white">Dueño (Admin)</button>
+          <button id="tabCollab" type="button" onclick="setAuthTab('collab')" class="py-1.5 rounded text-xs font-bold text-stone-700">Colaborador</button>
+        </div>
+        <p id="authMsg" class="text-xs text-stone-600 text-center">Ingresa o crea tu PIN de Dueño (mín. 4 dígitos).</p>
+        <input id="pinField" type="password" inputmode="numeric" maxlength="10" placeholder="Escribe tu PIN" class="w-full border border-stone-300 rounded-lg px-3 py-2 text-center text-base tracking-widest" />
+        <button id="authSubmit" type="button" onclick="doLogin()" class="w-full bg-[#2e6b3e] hover:bg-[#245531] text-white font-semibold py-2.5 rounded-lg text-sm">Ingresar al Sistema</button>
+        <button type="button" onclick="quickEnterOwner()" class="w-full bg-stone-200 hover:bg-stone-300 text-stone-800 font-semibold py-2 rounded-lg text-xs">Entrar directo como Dueño (sin PIN)</button>
+        <p id="authErr" class="text-xs text-rose-600 text-center min-h-[1rem]"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- HEADER -->
+  <header class="bg-[#2e6b3e] text-white shadow">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-xl sm:text-2xl font-extrabold">RAQUELITA</h1>
+          <span class="text-[10px] uppercase bg-black/25 px-2 py-0.5 rounded font-semibold">Contabilidad Familiar</span>
+        </div>
+        <p class="text-xs text-emerald-100">Control de Alquileres por Topos (Ocoña) y Gastos de Cuidado</p>
+      </div>
+      <div class="flex flex-wrap gap-2 no-print">
+        <button type="button" onclick="exportCSV()" class="bg-white text-slate-800 text-xs font-semibold px-3 py-2 rounded-lg">📥 Exportar Excel (CSV)</button>
+        <button type="button" onclick="window.print()" class="bg-[#3d8250] text-white text-xs font-semibold px-3 py-2 rounded-lg border border-emerald-400/30">🖨️ Imprimir / PDF</button>
+        <button type="button" onclick="showAuth()" class="bg-emerald-950/70 text-white text-xs font-semibold px-3 py-2 rounded-lg">🔒 PIN / Bloquear</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTROLES SUPERIORES -->
+  <div class="max-w-6xl mx-auto px-4 mt-4 space-y-3 no-print">
+    <div class="bg-white border border-stone-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs font-semibold text-stone-600">📅 Año:</span>
+        <select id="selYear" onchange="render()" class="border border-stone-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold bg-white"></select>
+        <button type="button" onclick="addYear()" class="border border-stone-300 hover:bg-stone-50 text-xs font-semibold px-2.5 py-1.5 rounded-lg">+ Otro Año</button>
+        <span id="roleBadge" class="text-[11px] px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">Rol: Dueño</span>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="loadDemo()" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold px-3 py-1.5 rounded-lg">⚡ Modo Demostración</button>
+        <button type="button" onclick="clearAllData()" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold px-3 py-1.5 rounded-lg">🗑️ Limpiar datos</button>
+      </div>
+    </div>
+
+    <div id="ownerPanel" class="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <span id="collabStatusText" class="font-semibold text-emerald-950"></span>
+      <div class="flex flex-wrap gap-2">
+        <button id="btnToggleCollab" type="button" onclick="toggleCollab()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-3 py-1.5 rounded-lg">Cortar Colaborador</button>
+        <button type="button" onclick="editCollabPin()" class="bg-[#2e6b3e] text-white font-semibold px-3 py-1.5 rounded-lg">PIN Colaborador</button>
+        <button type="button" onclick="editOwnerPin()" class="bg-slate-700 text-white font-semibold px-3 py-1.5 rounded-lg">PIN Dueño</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CUERPO -->
+  <main class="max-w-6xl mx-auto px-4 py-4 space-y-5">
+    <!-- 3 TARJETAS -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="bg-white rounded-xl border border-stone-200 border-l-4 border-l-[#2e6b3e] p-4 shadow-sm">
+        <div id="lblRentTitle" class="text-[11px] font-bold text-[#2e6b3e] uppercase">TOTAL ALQUILERES</div>
+        <div id="valRent" class="text-2xl font-extrabold text-[#2e6b3e] mt-1">S/ 0.00</div>
+        <div class="flex flex-wrap justify-between gap-2 text-[11px] text-stone-500 mt-2">
+          <span id="subRentCount">0 cobros · 0.00 topos</span>
+          <span id="subRentPend" class="text-amber-700 font-medium">Por cobrar: S/ 0.00</span>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-stone-200 border-l-4 border-l-blue-600 p-4 shadow-sm">
+        <div id="lblCareTitle" class="text-[11px] font-bold text-blue-700 uppercase">GASTOS DE CUIDADO</div>
+        <div id="valCare" class="text-2xl font-extrabold text-blue-700 mt-1">S/ 0.00</div>
+        <div class="flex flex-wrap justify-between gap-2 text-[11px] text-stone-500 mt-2">
+          <span id="subCareCount">0 gastos</span>
+          <span id="subCareTop" class="font-medium text-stone-700">Mayor: -</span>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-stone-200 border-l-4 border-l-amber-500 p-4 shadow-sm">
+        <div id="lblBalTitle" class="text-[11px] font-bold text-amber-700 uppercase">SALDO DISPONIBLE</div>
+        <div id="valBal" class="text-2xl font-extrabold text-slate-900 mt-1">S/ 0.00</div>
+        <div id="subBalNote" class="text-[11px] text-emerald-700 font-medium mt-2">✓ Saldo disponible para Raquelita</div>
+      </div>
+    </section>
+
+    <!-- PESTAÑAS -->
+    <div class="flex flex-wrap gap-2 no-print">
+      <button type="button" id="t-alquileres" onclick="openTab('alquileres')" class="px-4 py-2 rounded-lg text-xs font-bold bg-[#2e6b3e] text-white">🌾 Alquileres por Topos</button>
+      <button type="button" id="t-gastos" onclick="openTab('gastos')" class="px-4 py-2 rounded-lg text-xs font-bold bg-white text-stone-700 border border-stone-200">❤️ Gastos de Raquelita</button>
+      <button type="button" id="t-resumen" onclick="openTab('resumen')" class="px-4 py-2 rounded-lg text-xs font-bold bg-white text-stone-700 border border-stone-200">📊 Resumen por Categoría</button>
+      <button type="button" id="t-balance" onclick="openTab('balance')" class="px-4 py-2 rounded-lg text-xs font-bold bg-white text-stone-700 border border-stone-200">📈 Balance por Año</button>
+    </div>
+
+    <!-- ALQUILERES -->
+    <section id="sec-alquileres" class="space-y-4">
+      <div class="bg-white rounded-xl border border-stone-200 p-5 shadow-sm no-print">
+        <h2 class="text-base font-bold">🌾 Registrar Alquiler de Terreno por Topos (Ocoña)</h2>
+        <p class="text-xs text-stone-500">Indica la cantidad de topos (ej. 1, 2.5, 0.5), el monto pactado y lo cobrado de las parcelas de la Sra. Raquelita.</p>
+        <form onsubmit="addRent(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 mt-3">
+          <input id="rYear" type="number" value="2026" required placeholder="Año" class="border border-stone-300 rounded-lg px-3 py-2 text-xs" />
+          <input id="rDate" type="date" required class="border border-stone-300 rounded-lg px-3 py-2 text-xs" />
+          <input id="rParcel" type="text" required placeholder="Terreno / Parcela (Ocoña)" class="border border-stone-300 rounded-lg px-3 py-2 text-xs" />
+          <input id="rTopos" type="number" step="0.01" min="0.01" required placeholder="Cant. Topos (ej. 2.5)" class="border border-stone-300 rounded-lg px-3 py-2 text-xs" />
+          <input id="rAgreed" type="number" step="0.01" min="0" required placeholder="Pactado total S/" class="border border-stone-300 rounded-lg px-3 py-2 text-xs" />
+          <input id="rPaid" type="number" step="0.01" min="0" required placeholder="Cobrado total S/" class="border border-stone-300 rounded-lg px-3 py-2 text-xs" />
+          <button type="submit" class="bg-[#2e6b3e] hover:bg-[#245531] text-white font-semibold rounded-lg px-3 py-2 text-xs">+ Guardar Alquiler</button>
+          <input id="rNotes" type="text" placeholder="Observaciones / Campaña / Inquilino / Quién pagó" class="sm:col-span-2 lg:col-span-7 border border-stone-300 rounded-lg px-3 py-2 text-xs" />
+        </form>
+      </div>
+      <div class="bg-white rounded-xl border border-stone-200 p-5 shadow-sm overflow-x-auto">
+        <h3 class="text-sm font-bold mb-3">Historial de Alquileres por Topos</h3>
+        <table class="w-full text-xs text-left border-collapse">
+          <thead>
+            <tr class="border-b text-stone-500 uppercase">
+              <th class="py-2 px-2">Año</th>
+              <th class="py-2 px-2">Fecha</th>
+              <th class="py-2 px-2">Terreno / Parcela</th>
+              <th class="py-2 px-2 text-right">Topos</th>
+              <th class="py-2 px-2 text-right">S/ por Topo (Cobrado)</th>
+              <th class="py-2 px-2 text-right">Pactado</th>
+              <th class="py-2 px-2 text-right">Cobrado</th>
+              <th class="py-2 px-2 text-right">Por Cobrar</th>
+              <th class="py-2 px-2">Observaciones</th>
+              <th class="py-2 px-2 text-right no-print">Acción</th>
+            </tr>
+          </thead>
+          <tbody id="rentBody" class="divide-y divide-stone-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- GASTOS -->
+    <section id="sec-gastos" class="hidden space-y-4">
+      <div class="bg-white rounded-xl border border-stone-200 p-5 shadow-sm no-print">
+        <h2 class="text-base font-bold">❤️ Registrar Gasto de Cuidado, Viaje o Adelanto</h2>
+        <form onsubmit="addCare(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 mt-3">
+          <input id="cYear" type="number" value="2026" required class="border border-stone-300 rounded-lg px-3 py-2 text-xs" />
+          <input id="cDate" type="date" required class="border border-stone-300 rounded-lg px-3 py-2 text-xs" />
+          <select id="cCat" class="border border-stone-300 rounded-lg px-3 py-2 text-xs bg-white">
+            <option>Medicinas</option>
+            <option>Comida / Víveres</option>
+            <option>Pasajes</option>
+            <option>Almuerzos</option>
+            <option>Compra de Cama Clínica</option>
+            <option>Silla de Ruedas</option>
+            <option>Gastos de Doctor</option>
+            <option>Adelantos de Dinero</option>
+            <option>Pañales e Higiene</option>
+            <option>Enfermería / Terapia</option>
+            <option>Exámenes / Laboratorio</option>
+            <option>Gastos de Viaje</option>
+            <option>Otros Cuidados</option>
+          </select>
+          <input id="cDetail" type="text" required placeholder="Detalle del gasto" class="border border-stone-300 rounded-lg px-3 py-2 text-xs" />
+          <input id="cAmount" type="number" step="0.01" min="0.01" required placeholder="Monto S/" class="border border-stone-300 rounded-lg px-3 py-2 text-xs" />
+          <button type="submit" class="bg-blue-700 hover:bg-blue-800 text-white font-semibold rounded-lg px-3 py-2 text-xs">+ Guardar Gasto</button>
+        </form>
+      </div>
+      <div class="bg-white rounded-xl border border-stone-200 p-5 shadow-sm overflow-x-auto">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="text-sm font-bold">Detalle de Gastos, Viajes y Adelantos</h3>
+          <select id="selCatFilter" onchange="render()" class="border border-stone-300 rounded-lg px-2.5 py-1 text-xs bg-white no-print">
+            <option value="TODAS">Todas las categorías</option>
+            <option>Medicinas</option><option>Comida / Víveres</option><option>Pasajes</option>
+            <option>Almuerzos</option><option>Compra de Cama Clínica</option><option>Silla de Ruedas</option>
+            <option>Gastos de Doctor</option><option>Adelantos de Dinero</option><option>Pañales e Higiene</option>
+            <option>Enfermería / Terapia</option><option>Exámenes / Laboratorio</option><option>Gastos de Viaje</option><option>Otros Cuidados</option>
+          </select>
+        </div>
+        <table class="w-full text-xs text-left border-collapse">
+          <thead>
+            <tr class="border-b text-stone-500 uppercase">
+              <th class="py-2 px-2">Año</th><th class="py-2 px-2">Fecha</th><th class="py-2 px-2">Categoría</th>
+              <th class="py-2 px-2">Detalle</th><th class="py-2 px-2">Por</th><th class="py-2 px-2 text-right">Monto</th><th class="py-2 px-2 text-right no-print">Acción</th>
+            </tr>
+          </thead>
+          <tbody id="careBody" class="divide-y divide-stone-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- RESUMEN CATEGORÍAS -->
+    <section id="sec-resumen" class="hidden bg-white rounded-xl border border-stone-200 p-5 shadow-sm">
+      <h3 class="text-sm font-bold mb-3">Resumen por Categoría</h3>
+      <div id="catSummary" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs"></div>
+    </section>
+
+    <!-- BALANCE POR AÑO -->
+    <section id="sec-balance" class="hidden bg-white rounded-xl border border-stone-200 p-5 shadow-sm overflow-x-auto">
+      <h3 class="text-sm font-bold mb-3">Balance por Año (Topos, Cobros y Cuidados)</h3>
+      <table class="w-full text-xs text-left border-collapse">
+        <thead>
+          <tr class="border-b text-stone-500 uppercase">
+            <th class="py-2 px-2">Año</th><th class="py-2 px-2 text-right">Topos</th><th class="py-2 px-2 text-right">Cobrado</th><th class="py-2 px-2 text-right">Por Cobrar</th>
+            <th class="py-2 px-2 text-right">Gastos / Adelantos</th><th class="py-2 px-2 text-right">Saldo</th>
+          </tr>
+        </thead>
+        <tbody id="balBody" class="divide-y divide-stone-100"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    const KEY = "raquelita_db_v5_topos";
+    let db = { ownerPin: null, collabPin: "1234", collabEnabled: true, years: ["2026","2025","2024","2023","2022","2021","2020","2019","2018"], rents: [], cares: [] };
+    try { db = Object.assign(db, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) {}
+    let role = "owner";
+    let authMode = "owner";
+
+    const today = new Date().toISOString().slice(0, 10);
+    document.getElementById("rDate").value = today;
+    document.getElementById("cDate").value = today;
+
+    function persist() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
+    function money(n) { return "S/ " + Number(n || 0).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function toposFmt(n) { return Number(n || 0).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " topos"; }
+
+    function showAuth() {
+      document.getElementById("authBox").classList.remove("hidden");
+      updateAuthUI();
+    }
+
+    function setAuthTab(m) {
+      authMode = m;
+      document.getElementById("tabOwner").className = m === "owner" ? "py-1.5 rounded text-xs font-bold bg-[#2e6b3e] text-white" : "py-1.5 rounded text-xs font-bold text-stone-700";
+      document.getElementById("tabCollab").className = m === "collab" ? "py-1.5 rounded text-xs font-bold bg-[#2e6b3e] text-white" : "py-1.5 rounded text-xs font-bold text-stone-700";
+      updateAuthUI();
+    }
+
+    function updateAuthUI() {
+      document.getElementById("authErr").textContent = "";
+      document.getElementById("pinField").value = "";
+      if (authMode === "owner") {
+        document.getElementById("authMsg").textContent = db.ownerPin ? "Ingresa tu PIN de Dueño." : "Crea tu PIN de Dueño (mín. 4 dígitos) o entra directo.";
+        document.getElementById("authSubmit").textContent = db.ownerPin ? "Ingresar como Dueño" : "Crear PIN y Entrar";
+      } else {
+        document.getElementById("authMsg").textContent = "Ingresa el PIN de Colaborador.";
+        document.getElementById("authSubmit").textContent = "Ingresar como Colaborador";
+      }
+    }
+
+    function doLogin() {
+      const p = document.getElementById("pinField").value.trim();
+      document.getElementById("authErr").textContent = "";
+      if (authMode === "owner") {
+        if (!db.ownerPin) {
+          if (p.length < 4) { document.getElementById("authErr").textContent = "Escribe al menos 4 dígitos o usa 'Entrar directo'."; return; }
+          db.ownerPin = p; persist(); enterAs("owner"); return;
+        }
+        if (p === db.ownerPin) enterAs("owner");
+        else document.getElementById("authErr").textContent = "PIN incorrecto.";
+      } else {
+        if (!db.collabEnabled) { document.getElementById("authErr").textContent = "El acceso de Colaborador está cortado."; return; }
+        if (p === db.collabPin) enterAs("collab");
+        else document.getElementById("authErr").textContent = "PIN de Colaborador incorrecto.";
+      }
+    }
+
+    function quickEnterOwner() { enterAs("owner"); }
+
+    function enterAs(r) {
+      role = r;
+      document.getElementById("authBox").classList.add("hidden");
+      document.getElementById("roleBadge").textContent = r === "owner" ? "Rol: Dueño (Control Total)" : "Rol: Colaborador";
+      document.getElementById("ownerPanel").classList.toggle("hidden", r !== "owner");
+      updateCollabUI();
+      render();
+    }
+
+    function updateCollabUI() {
+      document.getElementById("collabStatusText").textContent =
+        "Colaborador: " + (db.collabEnabled ? "ACTIVO" : "CORTADO") + " | PIN Colaborador: " + db.collabPin;
+      const b = document.getElementById("btnToggleCollab");
+      b.textContent = db.collabEnabled ? "Cortar Colaborador" : "Activar Colaborador";
+      b.className = db.collabEnabled
+        ? "bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-3 py-1.5 rounded-lg"
+        : "bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg";
+    }
+
+    function toggleCollab() { db.collabEnabled = !db.collabEnabled; persist(); updateCollabUI(); }
+    function editCollabPin() { const v = prompt("Nuevo PIN Colaborador (mín. 4 caracteres):", db.collabPin); if (v && v.trim().length >= 4) { db.collabPin = v.trim(); persist(); updateCollabUI(); } }
+    function editOwnerPin() { const v = prompt("Nuevo PIN Dueño (mín. 4 caracteres):", db.ownerPin || ""); if (v && v.trim().length >= 4) { db.ownerPin = v.trim(); persist(); alert("PIN Dueño guardado."); } }
+
+    function fillYears() {
+      const sel = document.getElementById("selYear");
+      const prev = sel.value || "2026";
+      const all = Array.from(new Set([...db.years, ...db.rents.map(x => String(x.year)), ...db.cares.map(x => String(x.year))])).sort((a,b) => Number(b)-Number(a));
+      sel.innerHTML = all.map(y => `<option value="${y}">Año ${y}</option>`).join("") + `<option value="TODOS">Todos los Años</option>`;
+      sel.value = (all.includes(prev) || prev === "TODOS") ? prev : (all.includes("2026") ? "2026" : "TODOS");
+    }
+
+    function addYear() {
+      const y = prompt("Año a agregar (ej. 2027 o 2017):");
+      if (y && /^\d{4}$/.test(y.trim())) {
+        if (!db.years.includes(y.trim())) db.years.push(y.trim());
+        persist(); fillYears(); document.getElementById("selYear").value = y.trim(); render();
+      }
+    }
+
+    function openTab(name) {
+      ["alquileres","gastos","resumen","balance"].forEach(t => {
+        document.getElementById("sec-" + t).classList.toggle("hidden", t !== name);
+        document.getElementById("t-" + t).className = t === name
+          ? "px-4 py-2 rounded-lg text-xs font-bold bg-[#2e6b3e] text-white"
+          : "px-4 py-2 rounded-lg text-xs font-bold bg-white text-stone-700 border border-stone-200";
+      });
+    }
+
+    function addRent(e) {
+      e.preventDefault();
+      db.rents.unshift({
+        id: "r" + Date.now(),
+        year: document.getElementById("rYear").value.trim(),
+        date: document.getElementById("rDate").value,
+        parcel: document.getElementById("rParcel").value.trim(),
+        topos: parseFloat(document.getElementById("rTopos").value) || 0,
+        agreed: parseFloat(document.getElementById("rAgreed").value) || 0,
+        paid: parseFloat(document.getElementById("rPaid").value) || 0,
+        notes: document.getElementById("rNotes").value.trim()
+      });
+      persist(); e.target.reset(); document.getElementById("rDate").value = today; document.getElementById("rYear").value = "2026"; render();
+    }
+
+    function addCare(e) {
+      e.preventDefault();
+      db.cares.unshift({
+        id: "c" + Date.now(),
+        year: document.getElementById("cYear").value.trim(),
+        date: document.getElementById("cDate").value,
+        category: document.getElementById("cCat").value,
+        detail: document.getElementById("cDetail").value.trim(),
+        amount: parseFloat(document.getElementById("cAmount").value) || 0,
+        by: role === "owner" ? "Dueño" : "Colaborador"
+      });
+      persist(); e.target.reset(); document.getElementById("cDate").value = today; document.getElementById("cYear").value = "2026"; render();
+    }
+
+    function delRent(id) { if (role === "owner") { db.rents = db.rents.filter(x => x.id !== id); persist(); render(); } }
+    function delCare(id) { if (role === "owner") { db.cares = db.cares.filter(x => x.id !== id); persist(); render(); } }
+
+    function loadDemo() {
+      db.rents = [{ id:"r1", year:"2026", date:"2026-03-10", parcel:"Parcela Ocoña Norte", topos:3.5, agreed:14000, paid:7500, notes:"Campaña 2026 · 3.5 topos" }];
+      db.cares = [
+        { id:"c1", year:"2026", date:"2026-02-15", category:"Comida / Víveres", detail:"Víveres y dieta mensual", amount:1950, by:"Dueño" },
+        { id:"c2", year:"2026", date:"2026-03-04", category:"Medicinas", detail:"Farmacia y receta", amount:850, by:"Dueño" },
+        { id:"c3", year:"2026", date:"2026-04-01", category:"Compra de Cama Clínica", detail:"Cama clínica y colchón", amount:2200, by:"Dueño" }
+      ];
+      persist(); render();
+    }
+
+    function clearAllData() {
+      if (role !== "owner") return alert("Solo el Dueño puede limpiar los datos.");
+      if (confirm("¿Borrar todos los registros y empezar de cero?")) { db.rents = []; db.cares = []; persist(); render(); }
+    }
+
+    function exportCSV() {
+      const rows = [["Tipo","Ano","Fecha","Categoria_o_Terreno","Topos","Precio_por_Topo_Cobrado","Detalle_o_Notas","Pactado_o_Monto","Cobrado"]];
+      db.rents.forEach(r => {
+        const t = Number(r.topos || 0);
+        const perTopo = t > 0 ? (Number(r.paid || 0) / t).toFixed(2) : "0.00";
+        rows.push(["Alquiler", r.year, r.date, r.parcel, t, perTopo, r.notes, r.agreed, r.paid]);
+      });
+      db.cares.forEach(c => rows.push(["Gasto", c.year, c.date, c.category, "", "", c.detail, c.amount, 0]));
+      const csv = rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" }));
+      a.download = "RAQUELITA_Contabilidad_Topos.csv";
+      a.click();
+    }
+
+    function render() {
+      fillYears();
+      const y = document.getElementById("selYear").value;
+      const tag = y === "TODOS" ? "(TODOS LOS AÑOS)" : "(AÑO " + y + ")";
+      document.getElementById("lblRentTitle").textContent = "TOTAL ALQUILERES " + tag;
+      document.getElementById("lblCareTitle").textContent = "GASTOS DE CUIDADO " + tag;
+      document.getElementById("lblBalTitle").textContent = "SALDO DISPONIBLE " + tag;
+
+      const rf = db.rents.filter(r => y === "TODOS" || String(r.year) === y);
+      const cf = db.cares.filter(c => y === "TODOS" || String(c.year) === y);
+
+      const toposSum = rf.reduce((s, r) => s + Number(r.topos || 0), 0);
+      const paid = rf.reduce((s, r) => s + Number(r.paid || 0), 0);
+      const pend = rf.reduce((s, r) => s + Math.max(0, Number(r.agreed || 0) - Number(r.paid || 0)), 0);
+      const care = cf.reduce((s, c) => s + Number(c.amount || 0), 0);
+      const bal = paid - care;
+
+      document.getElementById("valRent").textContent = money(paid);
+      document.getElementById("subRentCount").textContent = `${rf.length} ${rf.length === 1 ? "cobro" : "cobros"} · ${toposFmt(toposSum)}`;
+      document.getElementById("subRentPend").textContent = "Por cobrar: " + money(pend);
+
+      const cats = {};
+      cf.forEach(c => cats[c.category] = (cats[c.category] || 0) + Number(c.amount || 0));
+      const top = Object.entries(cats).sort((a,b) => b[1]-a[1])[0];
+
+      document.getElementById("valCare").textContent = money(care);
+      document.getElementById("subCareCount").textContent = cf.length + (cf.length === 1 ? " gasto" : " gastos");
+      document.getElementById("subCareTop").textContent = top ? `Mayor: ${top[0]} (${money(top[1])})` : "Mayor: -";
+
+      document.getElementById("valBal").textContent = money(bal);
+      document.getElementById("subBalNote").textContent = bal >= 0 ? "✓ Saldo disponible para Raquelita" : "⚠ Gastos superan lo cobrado";
+
+      document.getElementById("rentBody").innerHTML = rf.length ? rf.map(r => {
+        const t = Number(r.topos || 0);
+        const p = Math.max(0, Number(r.agreed || 0) - Number(r.paid || 0));
+        const ratePaid = t > 0 ? Number(r.paid || 0) / t : 0;
+        return `<tr>
+          <td class="py-2 px-2 font-semibold">${r.year}</td>
+          <td class="py-2 px-2">${r.date}</td>
+          <td class="py-2 px-2 font-medium">${r.parcel}</td>
+          <td class="py-2 px-2 text-right font-semibold text-emerald-900">${toposFmt(t)}</td>
+          <td class="py-2 px-2 text-right text-stone-700">${t > 0 ? money(ratePaid) : "-"}</td>
+          <td class="py-2 px-2 text-right">${money(r.agreed)}</td>
+          <td class="py-2 px-2 text-right font-semibold text-[#2e6b3e]">${money(r.paid)}</td>
+          <td class="py-2 px-2 text-right text-amber-700">${money(p)}</td>
+          <td class="py-2 px-2 text-stone-500">${r.notes || "-"}</td>
+          <td class="py-2 px-2 text-right no-print">${role === "owner" ? `<button onclick="delRent('${r.id}')" class="text-rose-600 hover:underline">Eliminar</button>` : "-"}</td>
+        </tr>`;
+      }).join("") : `<tr><td colspan="10" class="py-4 text-center text-stone-400">Sin alquileres registrados.</td></tr>`;
+
+      const catF = document.getElementById("selCatFilter").value;
+      const cShown = cf.filter(c => catF === "TODAS" || c.category === catF);
+      document.getElementById("careBody").innerHTML = cShown.length ? cShown.map(c => `
+        <tr>
+          <td class="py-2 px-2 font-semibold">${c.year}</td><td class="py-2 px-2">${c.date}</td><td class="py-2 px-2">${c.category}</td>
+          <td class="py-2 px-2">${c.detail}</td><td class="py-2 px-2 text-stone-500">${c.by}</td>
+          <td class="py-2 px-2 text-right font-semibold text-rose-700">${money(c.amount)}</td>
+          <td class="py-2 px-2 text-right no-print">${role === "owner" ? `<button onclick="delCare('${c.id}')" class="text-rose-600 hover:underline">Eliminar</button>` : "-"}</td>
+        </tr>
+      `).join("") : `<tr><td colspan="7" class="py-4 text-center text-stone-400">Sin gastos registrados.</td></tr>`;
+
+      const catEntries = Object.entries(cats).sort((a,b) => b[1]-a[1]);
+      document.getElementById("catSummary").innerHTML = catEntries.length
+        ? catEntries.map(([k,v]) => `<div class="p-3 rounded-lg border bg-stone-50 flex justify-between"><span class="font-semibold">${k}</span><span class="font-bold text-rose-700">${money(v)}</span></div>`).join("")
+        : `<p class="text-stone-400">Sin gastos en este periodo.</p>`;
+
+      const yrs = Array.from(new Set([...db.rents.map(r => String(r.year)), ...db.cares.map(c => String(c.year))])).sort((a,b) => Number(b)-Number(a));
+      document.getElementById("balBody").innerHTML = yrs.length ? yrs.map(yr => {
+        const ry = db.rents.filter(r => String(r.year) === yr);
+        const cy = db.cares.filter(c => String(c.year) === yr);
+        const tY = ry.reduce((s,r) => s + Number(r.topos || 0), 0);
+        const pY = ry.reduce((s,r) => s + Number(r.paid || 0), 0);
+        const peY = ry.reduce((s,r) => s + Math.max(0, Number(r.agreed || 0) - Number(r.paid || 0)), 0);
+        const cY = cy.reduce((s,c) => s + Number(c.amount || 0), 0);
+        return `<tr>
+          <td class="py-2 px-2 font-bold">${yr}</td>
+          <td class="py-2 px-2 text-right font-semibold text-emerald-900">${toposFmt(tY)}</td>
+          <td class="py-2 px-2 text-right text-[#2e6b3e] font-semibold">${money(pY)}</td>
+          <td class="py-2 px-2 text-right text-amber-700">${money(peY)}</td>
+          <td class="py-2 px-2 text-right text-rose-700">${money(cY)}</td>
+          <td class="py-2 px-2 text-right font-bold">${money(pY - cY)}</td>
+        </tr>`;
+      }).join("") : `<tr><td colspan="6" class="py-4 text-center text-stone-400">Aún no hay balances anuales.</td></tr>`;
+    }
+
+    updateAuthUI();
+    render();
+  </script>
+</body>
+</html>
